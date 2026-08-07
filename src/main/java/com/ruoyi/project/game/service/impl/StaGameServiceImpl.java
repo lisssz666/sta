@@ -7,9 +7,11 @@ import java.io.InputStream;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.stream.Collectors;
 
 import com.ruoyi.common.utils.DateUtils;
 import com.ruoyi.framework.web.domain.AjaxResult;
+import com.ruoyi.project.game.address.domain.GameAddress;
 import com.ruoyi.project.game.address.mapper.GameAddressRepository;
 import com.ruoyi.project.match.mapper.StaLeagueMatchMapper;
 import com.ruoyi.project.player.domain.StaPlayer;
@@ -24,8 +26,12 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.stereotype.Service;
 import com.ruoyi.project.game.mapper.StaGameMapper;
+import com.ruoyi.project.game.domain.DateGroup;
+import com.ruoyi.project.game.domain.GameListResponse;
 import com.ruoyi.project.game.domain.StaGame;
 import com.ruoyi.project.game.service.IStaGameService;
+import org.springframework.beans.BeanUtils;
+
 
 /**
  * 比赛信息Service业务层处理
@@ -88,28 +94,112 @@ public class StaGameServiceImpl implements IStaGameService
     public List<StaGame> selectStaGameList(StaGame staGame)
     {
         List<StaGame> staGames = staGameMapper.selectStaGameList(staGame);
-        staGames.stream()
-                .forEach(game -> {
-                    game.setLeagueLogoPath(server + game.getLeagueLogoPath());
-                    game.setHomeTeamLogo(server + game.getHomeTeamLogo());
-                    game.setAwayTeamLogo(server + game.getAwayTeamLogo());
-                    game.setHomeColor(game.getHomeColor());
-                    game.setAwayColor(game.getAwayColor());
-                    // 根据场地id查找比赛场地，并且放在比赛对象里返回
-                    Long gameAddrId = game.getGameAddrId();
-                    if (gameAddrId != null) {
-                        gameAddressRepository.findById(gameAddrId).ifPresent(gameAddress -> {
-                            game.setVenueName(gameAddress.getVenueName());
-                            game.setLocation(gameAddress.getLocation());
-                            game.setGameAddr(gameAddress.getGameAddr());
-                        });
-                    }
-                    String formattedPlayingTime = formatPlayingTime(game.getPlayingTime());
-                    if (formattedPlayingTime != null) {
-                        game.setPlayingTime(formattedPlayingTime);
-                    }
-                });
+        if (staGames.isEmpty()) {
+            return staGames;
+        }
+
+        // 批量查询所有场地信息，避免N+1问题（原来每场比赛单独查一次场地）
+        Set<Long> addrIds = staGames.stream()
+                .map(StaGame::getGameAddrId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, GameAddress> addrMap = addrIds.isEmpty() ? Collections.emptyMap() :
+                gameAddressRepository.findAllById(addrIds).stream()
+                        .collect(Collectors.toMap(GameAddress::getId, a -> a));
+
+        // 遍历填充每场比赛的附加信息
+        staGames.forEach(game -> {
+            game.setLeagueLogoPath(server + game.getLeagueLogoPath());
+            game.setHomeTeamLogo(server + game.getHomeTeamLogo());
+            game.setAwayTeamLogo(server + game.getAwayTeamLogo());
+            // 从批量查询的Map中获取场地信息，O(1)查找
+            GameAddress addr = addrMap.get(game.getGameAddrId());
+            if (addr != null) {
+                game.setVenueName(addr.getVenueName());
+                game.setLocation(addr.getLocation());
+                game.setGameAddr(addr.getGameAddr());
+            }
+            String formattedPlayingTime = formatPlayingTime(game.getPlayingTime());
+            if (formattedPlayingTime != null) {
+                game.setPlayingTime(formattedPlayingTime);
+            }
+        });
         return staGames;
+    }
+
+    @Override
+    public GameListResponse selectStaGameListGroupByDate(StaGame staGame) {
+        List<StaGame> staGames = selectStaGameList(staGame);
+        
+        GameListResponse response = new GameListResponse();
+        if (!staGames.isEmpty()) {
+            StaGame firstGame = staGames.get(0);
+            response.setLeagueId(firstGame.getLeagueId());
+            response.setLeagueName(firstGame.getLeagueName());
+            response.setLeagueLogoPath(firstGame.getLeagueLogoPath());
+        }
+        
+        Map<String, List<StaGame>> groupedByDate = staGames.stream()
+                .collect(Collectors.groupingBy(game -> {
+                    String playingTime = game.getPlayingTime();
+                    if (playingTime != null && playingTime.length() >= 10) {
+                        return playingTime.substring(0, 10);
+                    }
+                    return "未知日期";
+                }));
+        
+        List<DateGroup> dateGroups = groupedByDate.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(entry -> {
+                    DateGroup dateGroup = new DateGroup();
+                    dateGroup.setDate(entry.getKey());
+                    
+                    String weekDay = getWeekDay(entry.getKey());
+                    dateGroup.setWeekDay(weekDay);
+                    dateGroup.setDateDesc(formatDateDesc(entry.getKey(), weekDay));
+                    dateGroup.setTotalMatches(entry.getValue().size());
+                    
+                    List<StaGame> matches = entry.getValue().stream()
+                            .peek(game -> {
+                                String playingTime = game.getPlayingTime();
+                                if (playingTime != null && playingTime.length() >= 16) {
+                                    game.setMatchTime(playingTime.substring(11, 16));
+                                }
+                            })
+                            .sorted(Comparator.comparing(StaGame::getPlayingTime))
+                            .collect(Collectors.toList());
+                    dateGroup.setMatches(matches);
+                    
+                    return dateGroup;
+                })
+                .collect(Collectors.toList());
+        
+        response.setDateGroups(dateGroups);
+        return response;
+    }
+
+    private String getWeekDay(String dateStr) {
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
+        try {
+            Date date = format.parse(dateStr);
+            Calendar calendar = Calendar.getInstance();
+            calendar.setTime(date);
+            String[] weekDays = {"星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"};
+            return weekDays[calendar.get(Calendar.DAY_OF_WEEK) - 1];
+        } catch (ParseException e) {
+            return "";
+        }
+    }
+
+    private String formatDateDesc(String dateStr, String weekDay) {
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
+        try {
+            Date date = format.parse(dateStr);
+            SimpleDateFormat outputFormat = new SimpleDateFormat("M月d日", Locale.getDefault());
+            return outputFormat.format(date) + " " + weekDay;
+        } catch (ParseException e) {
+            return dateStr + " " + weekDay;
+        }
     }
 
     /**
@@ -138,6 +228,7 @@ public class StaGameServiceImpl implements IStaGameService
             }
             StaPlayer selPlayer = new StaPlayer();
             selPlayer.setTeamId(homeid);
+            // 为每一个球员设置统计行
             List<StaPlayer> staPlayers = staPlayerMapper.selectStaPlayerList(selPlayer);
 //            List<Long> playerId =  staPlayers.stream().map(StaPlayer::getId).collect(Collectors.toList());
             StaPlayerStatistic staPlayerStatistic = new StaPlayerStatistic();
@@ -165,31 +256,35 @@ public class StaGameServiceImpl implements IStaGameService
         AjaxResult result = null;
         staGame.setUpdateTime(DateUtils.getNowDate());
         StaGame staGame1 = staGameMapper.selectStaGameById(staGame.getId());
-        int gameStatus = staGame.getGameStatus();
+        if (staGame1 == null) {
+            return AjaxResult.error("比赛不存在！");
+        }
+        Integer gameStatus = staGame.getGameStatus();
         StaGame game = new StaGame();
-        game.setId(staGame.getId());
-        // 定义一个方法来更新得分
+        // 将 staGame 的所有属性复制到 game 
+        BeanUtils.copyProperties(staGame, game);
+        // 定义一个方法来更新得分,根据比赛状态更新,13为比赛结束
         updateScoresBasedOnGameStatus(staGame1, game, gameStatus);
 
         Long leagueId = staGame.getLeagueId();
         Long gameId = staGame.getId();
         //比赛结束，自动合并视频
-        if (gameStatus == 13 && leagueId != null && gameId != null)
-        {
-            System.out.println("开始合并！！");
-            //合并视频
-            result = staVideoService.fullPlayBlack(leagueId.toString(),gameId.toString());
-            //生成个人集锦
-            Object msg = result.get("msg");
-            System.out.println("msg:"+msg);
-            if (msg == null) {
-                return AjaxResult.success("视频路径为空，不能生成个人集锦");
-            }
-            List<StaPlayerStatistic> staPlayerStatistics = staPlayerStatisticMapper.selectStaPlayerStatisticByCompeId(staGame.getId());
-            System.out.println("staPlayerStatistics==:"+staPlayerStatistics);
-            generatePersonalHighlights(staPlayerStatistics, staGame1.getPlayingTime(), msg.toString(), leagueId, gameId);
+        // if (gameStatus != null && gameStatus == 13 && leagueId != null && gameId != null)
+        // {
+        //     System.out.println("开始合并！！");
+        //     //合并视频
+        //     result = staVideoService.fullPlayBlack(leagueId.toString(),gameId.toString());
+        //     //生成个人集锦
+        //     Object msg = result.get("msg");
+        //     System.out.println("msg:"+msg);
+        //     if (msg == null) {
+        //         return AjaxResult.success("视频路径为空，不能生成个人集锦");
+        //     }
+        //     List<StaPlayerStatistic> staPlayerStatistics = staPlayerStatisticMapper.selectStaPlayerStatisticByCompeId(staGame.getId());
+        //     System.out.println("staPlayerStatistics==:"+staPlayerStatistics);
+        //     generatePersonalHighlights(staPlayerStatistics, staGame1.getPlayingTime(), msg.toString(), leagueId, gameId);
             
-        }
+        // }
         return result;
     }
 
@@ -219,109 +314,110 @@ public class StaGameServiceImpl implements IStaGameService
     }
 
 
-    //统计两队每节得分，入库
-    private void updateScoresBasedOnGameStatus(StaGame staGame1, StaGame game, int gameStatus) {
-        //获取主客队每节得分
+    /**
+     * 根据比赛状态更新每节得分并入库
+     * 
+     * @param staGame1 数据库中已存在的比赛记录
+     * @param game 待更新的比赛对象（仅设置了id）
+     * @param gameStatus 比赛状态（2:第一节, 4:第二节, 6:第三节, 8:第四节, 13:已结束）
+     */
+    private void updateScoresBasedOnGameStatus(StaGame staGame1, StaGame game, Integer gameStatus) {
+        // gameStatus 为空时不做处理，直接返回
+        if (gameStatus == null) {
+            game.setGameStatus(gameStatus);
+            staGameMapper.updateStaGame(game);
+            return;
+        }
+
+        Integer hteamScore = staGame1.getHteamScore();
+        Integer vteamScore = staGame1.getVteamScore();
         String hsessionsScore = staGame1.getHsessionsScore();
         String asessionsScore = staGame1.getAsessionsScore();
 
-        //第一节得分
-        if (gameStatus == 2 && staGame1.getHteamScore() != null && staGame1.getVteamScore() != null) {
-            String score = staGame1.getHteamScore().toString();
-            String hsessionsStr = score +","+"0"+","+"0"+","+"0";
-            game.setHsessionsScore( hsessionsStr);
-            String ascore = staGame1.getVteamScore().toString();
-            String asessionsStr = ascore +","+"0"+","+"0"+","+"0";
-            game.setAsessionsScore(asessionsStr);
-            //第二节得分
-        }
-        if (hsessionsScore != null && asessionsScore != null) {
-            List<String> split = Arrays.asList(hsessionsScore.split(","));
-            List<String> asplit = Arrays.asList(asessionsScore.split(","));
-            if (gameStatus == 4) {
-                Integer one = Integer.valueOf(split.get(0));
-                Integer hteamScore = staGame1.getHteamScore();
-                Integer res = hteamScore - one; //当前总分 - 第一节分数 ==第二节分数
-                game.setHsessionsScore(one + "," + res + "," + "0" + "," + "0");
-
-                Integer aone = Integer.valueOf(asplit.get(0));
-                Integer ateamScore = staGame1.getVteamScore();
-                Integer ares = ateamScore - aone;
-                game.setAsessionsScore(aone + "," + ares + "," + "0" + "," + "0");
-
-                //第三节得分
-            } else if (gameStatus == 6) {
-                Integer one = Integer.valueOf(split.get(0));
-                Integer tow = Integer.valueOf(split.get(1));
-
-                Integer aone = Integer.valueOf(asplit.get(0));
-                Integer atow = Integer.valueOf(asplit.get(1));
-
-                Integer hteamScore = staGame1.getHteamScore();
-                Integer ateamScore = staGame1.getVteamScore();
-                // 检查hteamScore是否为null，如果是null，则给它一个默认值，例如0
-                if (hteamScore == null && ateamScore == null) {
-                    hteamScore = 0;
-                    ateamScore = 0;
+        switch (gameStatus) {
+            case 2:
+                // 第一节：分就是当前总得分，其余节设为0
+                if (hteamScore != null && vteamScore != null) {
+                    game.setHsessionsScore(hteamScore + ",0,0,0");
+                    game.setAsessionsScore(vteamScore + ",0,0,0");
                 }
-                // 执行减法操作
-                Integer three = hteamScore - one - tow; //总分 - 第一节 - 第二节
-                Integer athree = ateamScore - aone - atow;
-                game.setHsessionsScore(one + "," + tow + "," + three + "," + "0");
-                game.setAsessionsScore(aone + "," + atow + "," + athree + "," + "0");
+                break;
 
-                //第四节得分
-            } else if (gameStatus == 8) {
-                Integer one = Integer.valueOf(split.get(0));
-                Integer tow = Integer.valueOf(split.get(1));
-                Integer three = Integer.valueOf(split.get(2));
-
-                Integer aone = Integer.valueOf(asplit.get(0));
-                Integer atow = Integer.valueOf(asplit.get(1));
-                Integer athree = Integer.valueOf(asplit.get(2));
-
-                Integer hteamScore = staGame1.getHteamScore();
-                Integer ateamScore = staGame1.getVteamScore();
-                // 检查hteamScore是否为null，如果是null，则给它一个默认值，例如0
-                if (hteamScore == null && ateamScore == null) {
-                    hteamScore = 0;
-                    ateamScore = 0;
+            case 4:
+                // 第二节：当前总分 - 第一节分数 = 第二节分数
+                if (hsessionsScore != null && asessionsScore != null && hteamScore != null && vteamScore != null) {
+                    List<String> split = Arrays.asList(hsessionsScore.split(","));
+                    List<String> asplit = Arrays.asList(asessionsScore.split(","));
+                    int one = Integer.parseInt(split.get(0));
+                    int aone = Integer.parseInt(asplit.get(0));
+                    game.setHsessionsScore(one + "," + (hteamScore - one) + ",0,0");
+                    game.setAsessionsScore(aone + "," + (vteamScore - aone) + ",0,0");
                 }
-                // 执行减法操作
-                Integer four = hteamScore - one - tow - three;
-                Integer afour = ateamScore - aone - atow - athree;
-                game.setHsessionsScore(one + "," + tow + "," + three + "," + four);
-                game.setAsessionsScore(one + "," + tow + "," + three + "," + afour);
-            } else if (gameStatus == 13) { //13表示比赛已经结束
-                // 计算每节比赛的总和
-                //主队
-                int sum = 0;
-                for (String str : split) {
-                    if (str.trim().matches("\\d+")) {  // 检查是否是纯数字
-                        sum += Integer.parseInt(str.trim());
+                break;
+
+            case 6:
+                // 第三节：当前总分 - 第一节 - 第二节 = 第三节分数
+                if (hsessionsScore != null && asessionsScore != null && hteamScore != null && vteamScore != null) {
+                    List<String> split = Arrays.asList(hsessionsScore.split(","));
+                    List<String> asplit = Arrays.asList(asessionsScore.split(","));
+                    int one = Integer.parseInt(split.get(0));
+                    int two = Integer.parseInt(split.get(1));
+                    int aone = Integer.parseInt(asplit.get(0));
+                    int atwo = Integer.parseInt(asplit.get(1));
+                    game.setHsessionsScore(one + "," + two + "," + (hteamScore - one - two) + ",0");
+                    game.setAsessionsScore(aone + "," + atwo + "," + (vteamScore - aone - atwo) + ",0");
+                }
+                break;
+
+            case 8:
+                // 第四节：当前总分 - 前三节 = 第四节分数
+                if (hsessionsScore != null && asessionsScore != null && hteamScore != null && vteamScore != null) {
+                    List<String> split = Arrays.asList(hsessionsScore.split(","));
+                    List<String> asplit = Arrays.asList(asessionsScore.split(","));
+                    int one = Integer.parseInt(split.get(0));
+                    int two = Integer.parseInt(split.get(1));
+                    int three = Integer.parseInt(split.get(2));
+                    int aone = Integer.parseInt(asplit.get(0));
+                    int atwo = Integer.parseInt(asplit.get(1));
+                    int athree = Integer.parseInt(asplit.get(2));
+                    game.setHsessionsScore(one + "," + two + "," + three + "," + (hteamScore - one - two - three));
+                    game.setAsessionsScore(aone + "," + atwo + "," + athree + "," + (vteamScore - aone - atwo - athree));
+                }
+                break;
+
+            case 13:
+                // 比赛已结束：计算每节之和作为最后一节
+                if (hsessionsScore != null && asessionsScore != null) {
+                    List<String> split = Arrays.asList(hsessionsScore.split(","));
+                    List<String> asplit = Arrays.asList(asessionsScore.split(","));
+
+                    int sum = 0;
+                    for (String str : split) {
+                        if (str.trim().matches("\\d+")) {
+                            sum += Integer.parseInt(str.trim());
+                        }
                     }
-                }
-                List<String> result = new ArrayList<>(split);
-                result.add(String.valueOf(sum));
-                //客队
-                int asum = 0;
-                for (String str : asplit) {
-                    if (str.trim().matches("\\d+")) {  // 检查是否是纯数字
-                        asum += Integer.parseInt(str.trim());
+                    int asum = 0;
+                    for (String str : asplit) {
+                        if (str.trim().matches("\\d+")) {
+                            asum += Integer.parseInt(str.trim());
+                        }
                     }
+                    List<String> result = new ArrayList<>(split);
+                    result.add(String.valueOf(sum));
+                    List<String> aresult = new ArrayList<>(asplit);
+                    aresult.add(String.valueOf(asum));
+                    game.setHsessionsScore(String.join(",", result));
+                    game.setAsessionsScore(String.join(",", aresult));
                 }
-                List<String> aresult = new ArrayList<>(asplit);
-                aresult.add(String.valueOf(asum));
-                // 转换成 String，并用逗号连接（去掉 []）
-                String resultString = String.join(",", result);
-                String aresultString = String.join(",", aresult);
+                break;
 
-                game.setHsessionsScore(resultString);
-                game.setAsessionsScore(aresultString);
-            }
+            default:
+                break;
         }
+
         game.setGameStatus(gameStatus);
-        int res = staGameMapper.updateStaGame(game);
+        staGameMapper.updateStaGame(game);
     }
 
     // 封装日期格式化逻辑到单独的方法中

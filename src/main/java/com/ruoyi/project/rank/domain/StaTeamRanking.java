@@ -42,4 +42,19 @@ public class StaTeamRanking extends BaseEntity {
 
     /** 比赛场数 */
     private Integer gamesPlayed;
+
+    /** 球队ID */
+    private Long teamId;
+
+    /** 胜/负 */
+    private Double winloss;
+
+    /** 净胜分 */
+    private Integer goal;
+
+    /** 积分 */
+    private Integer integral;
+
+    /** 排名 */
+    private Integer ranking;
 }

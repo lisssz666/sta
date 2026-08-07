@@ -77,6 +77,12 @@ public class StaTeam extends BaseEntity {
 
     /** 联赛ID */
     private Long leagueId;
+
+    /** 教练姓名 */
+    private String coachName;
+
+    /** 教练联系电话 */
+    private String coachPhone;
 }
 
  

@@ -38,6 +38,14 @@ public interface StaTeamMapper
     public List<StaTeam> selectStaTeamByLeagueId(Long leagueId);
 
     /**
+     * 根据球队ID列表批量查询球队信息
+     * 
+     * @param ids 球队ID列表
+     * @return 球队信息集合
+     */
+    public List<StaTeam> selectStaTeamByIds(List<Long> ids);
+
+    /**
      * 新增球队信息
      * 
      * @param staTeam 球队信息

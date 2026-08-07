@@ -9,6 +9,7 @@ import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+import com.ruoyi.project.game.domain.GameListResponse;
 import com.ruoyi.project.game.domain.StaGame;
 import com.ruoyi.project.game.service.IStaGameService;
 import com.ruoyi.framework.web.controller.BaseController;
@@ -30,15 +31,14 @@ public class StaGameController extends BaseController
     private IStaGameService staGameService;
 
     /**
-     * 查询比赛信息列表
+     * 查询比赛信息列表（按日期分组）
      */
-    @ApiOperation(value = "查询比赛信息列表")
+    @ApiOperation(value = "查询比赛信息列表（按日期分组）")
     @GetMapping("/list")
-    public TableDataInfo list(StaGame staGame)
+    public AjaxResult list(StaGame staGame)
     {
-        startPage();
-        List<StaGame> list = staGameService.selectStaGameList(staGame);
-        return getDataTable(list);
+        GameListResponse response = staGameService.selectStaGameListGroupByDate(staGame);
+        return AjaxResult.success(response);
     }
 
     /**

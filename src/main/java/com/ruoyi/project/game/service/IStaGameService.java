@@ -3,6 +3,7 @@ package com.ruoyi.project.game.service;
 import java.util.List;
 
 import com.ruoyi.framework.web.domain.AjaxResult;
+import com.ruoyi.project.game.domain.GameListResponse;
 import com.ruoyi.project.game.domain.StaGame;
 
 /**
@@ -28,6 +29,14 @@ public interface IStaGameService
      * @return 比赛信息集合
      */
     public List<StaGame> selectStaGameList(StaGame staGame);
+
+    /**
+     * 查询比赛信息列表（按日期分组）
+     * 
+     * @param staGame 比赛信息
+     * @return 分组后的比赛信息
+     */
+    public GameListResponse selectStaGameListGroupByDate(StaGame staGame);
 
     /**
      * 新增比赛信息

@@ -2,6 +2,7 @@ package com.ruoyi.project.group.service;
 
 import com.ruoyi.project.group.domain.StaTeamGroup;
 import com.ruoyi.project.group.domain.dto.AddTeamsRequest;
+import com.ruoyi.project.group.domain.vo.GroupTableDTO;
 
 import java.util.List;
 
@@ -26,9 +27,13 @@ public interface StaTeamGroupService {
     int deleteTeamGroup(Long id);
 
     /**
-     * 根据联赛ID查询分组列表
+     * 根据联赛ID查询分组表格数据
+     * 返回包含表头和行数据的表格结构，用于前端展示积分榜
+     * 
+     * @param leagueId 联赛ID
+     * @return 分组表格数据列表
      */
-    List<StaTeamGroup> selectTeamGroupsByLeagueId(Long leagueId);
+    List<GroupTableDTO> selectGroupTableByLeagueId(Long leagueId);
 
     /**
      * 批量向分组中添加球队ID

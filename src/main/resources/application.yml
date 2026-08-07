@@ -17,15 +17,12 @@ ruoyi:
 
 # 开发环境配置
 server:
-  port: 443
-  ssl:
-    key-store: classpath:ybyoulan.cn.pfx
-    key-store-type: PKCS12
-    key-store-password: 3ro46543n4mb
-    key-alias: ybyoulan.cn
-    # 新增以下配置，解决 TLS 握手问题
-    enabled-protocols: TLSv1.2,TLSv1.3
-    ciphers: TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256,TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384
+  port: 8088
+  # ssl:
+  #   key-store: classpath:ybyoulan.cn.pfx
+  #   key-store-type: PKCS12
+  #   key-store-password: 3ro46543n4mb
+  #   key-alias: ybyoulan.cn
   servlet:
     # 应用的访问路径
     context-path: /
@@ -80,7 +77,7 @@ spring:
   #  ffmpeg: C:\Users\47232\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-7.1.1-full_build\bin\ffmpeg.exe
 
     #正式环境
-    server: http://114.132.162.213
+    server: https://www.ybyoulan.cn
     path: /home/web/dist/yinbo/img
     videopath: /home/web/dist/yinbo/video/
     ffmpeg: /usr/bin/ffmpeg

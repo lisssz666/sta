@@ -15,6 +15,7 @@
         <result property="position"    column="position"    />
         <result property="phoneNumber"    column="phone_number"    />
         <result property="insuranceCertificatePath"    column="insurance_certificate"    />
+        <result property="role"    column="role"    />
         <result property="createBy"    column="create_by"    />
         <result property="createTime"    column="create_time"    />
         <result property="updateBy"    column="update_by"    />
@@ -22,7 +23,7 @@
     </resultMap>
 
     <sql id="selectStaPlayerVo">
-        select id, team_id, logo, name, jersey_number, weight, height, position, phone_number, insurance_certificate, create_by, create_time, update_by, update_time
+        select id, team_id, logo, name, jersey_number, weight, height, position, phone_number, insurance_certificate, role, create_by, create_time, update_by, update_time
         from sta_player
     </sql>
 
@@ -32,8 +33,9 @@
             <if test="teamId != null"> and team_id = #{teamId}</if>
             <if test="name != null and name != ''"> and name = #{name}</if>
             <if test="jerseyNumber != null and jerseyNumber != ''"> and jersey_number = #{jerseyNumber}</if>
+            <if test="role != null"> and role = #{role}</if>
         </where>
-        ORDER BY FIELD(name, '其他') DESC, name
+        ORDER BY FIELD(role, 2, 5, 6, 3, 4) DESC, FIELD(name, '其他') DESC, create_time DESC
     </select>
 
     <select id="selectStaPlayerById" parameterType="Long" resultMap="StaPlayerResult">
@@ -53,6 +55,7 @@
             <if test="position != null">position,</if>
             <if test="phoneNumber != null">phone_number,</if>
             <if test="insuranceCertificatePath != null">insurance_certificate,</if>
+            <if test="role != null">role,</if>
             <if test="createBy != null">create_by,</if>
             <if test="createTime != null">create_time,</if>
             <if test="updateBy != null">update_by,</if>
@@ -68,6 +71,7 @@
             <if test="position != null">#{position},</if>
             <if test="phoneNumber != null">#{phoneNumber},</if>
             <if test="insuranceCertificatePath != null">#{insuranceCertificatePath},</if>
+            <if test="role != null">#{role},</if>
             <if test="createBy != null">#{createBy},</if>
             <if test="createTime != null">#{createTime},</if>
             <if test="updateBy != null">#{updateBy},</if>
@@ -87,6 +91,7 @@
             <if test="position != null">position = #{position},</if>
             <if test="phoneNumber != null">phone_number = #{phoneNumber},</if>
             <if test="insuranceCertificatePath != null">insurance_certificate = #{insuranceCertificatePath},</if>
+            <if test="role != null">role = #{role},</if>
             <if test="createBy != null">create_by = #{createBy},</if>
             <if test="createTime != null">create_time = #{createTime},</if>
             <if test="updateBy != null">update_by = #{updateBy},</if>
@@ -105,4 +110,14 @@
             #{id}
         </foreach>
     </delete>
+
+    <!-- 根据球队ID列表批量查询球员信息，过滤掉"其他"球员 -->
+    <select id="selectPlayersByTeamIds" parameterType="list" resultMap="StaPlayerResult">
+        <include refid="selectStaPlayerVo"/>
+        where name != '其他' and team_id in
+        <foreach item="teamId" collection="list" open="(" separator="," close=")">
+            #{teamId}
+        </foreach>
+        ORDER BY FIELD(role, 2, 5, 6, 3, 4) DESC, FIELD(name, '其他') DESC, create_time DESC
+    </select>
 </mapper>

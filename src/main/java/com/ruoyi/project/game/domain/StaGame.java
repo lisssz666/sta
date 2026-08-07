@@ -62,6 +62,9 @@ public class StaGame extends BaseEntity
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private String playingTime;
 
+    /** 比赛时间（时分） */
+    private String matchTime;
+
     /** 比赛轮次 */
     private String gameRound;
 

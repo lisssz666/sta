@@ -1,7 +1,6 @@
 package com.ruoyi.project.group.domain;
 
 import com.ruoyi.framework.web.domain.BaseEntity;
-import com.ruoyi.project.team.domain.StaTeam;
 import lombok.Data;
 
 import java.util.List;
@@ -21,9 +20,9 @@ public class StaTeamGroup extends BaseEntity{
     /** 分组名称 */
     private String groupName;
 
-    private String teamIds; // 用String存储JSON
+    private String teamIds;
 
-    private List<StaTeam> teamInfo;
+    private List<TeamInfoDTO> teamInfo;
 
    /* // 将 teamIds 字段转换为 List<Long>
     public List<Long> getTeamIdsAsList() throws Exception {

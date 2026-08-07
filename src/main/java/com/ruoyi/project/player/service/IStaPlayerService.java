@@ -3,6 +3,7 @@ package com.ruoyi.project.player.service;
 import java.io.IOException;
 import java.util.List;
 import com.ruoyi.project.player.domain.StaPlayer;
+import com.ruoyi.project.player.domain.vo.TeamWithPlayersVO;
 
 /**
  * 运动员信息Service接口
@@ -59,4 +60,13 @@ public interface IStaPlayerService
      * @return 结果
      */
     public int deleteStaPlayerById(Long id);
+
+    /**
+     * 根据组别查询球队及其球员信息
+     * 
+     * @param groupType 组别：0-全部，1-邀请组，2-公开组
+     * @param leagueId 联赛ID（可选）
+     * @return 球队及球员信息列表
+     */
+    public List<TeamWithPlayersVO> selectTeamsWithPlayersByGroupType(Integer groupType, Long leagueId);
 }

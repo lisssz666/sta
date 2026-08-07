@@ -21,7 +21,7 @@ public interface StaPlayerMapper
 
     /**
      * 查询运动员信息列表
-     * 
+     * （此接口有返回“其他”球员，用于球员打点那个列表）
      * @param staPlayer 运动员信息
      * @return 运动员信息集合
      */
@@ -58,4 +58,12 @@ public interface StaPlayerMapper
      * @return 结果
      */
     public int deleteStaPlayerByIds(Long[] ids);
+
+    /**
+     * 根据球队ID列表批量查询球员信息
+     * 
+     * @param teamIds 球队ID列表
+     * @return 球员信息集合
+     */
+    public List<StaPlayer> selectPlayersByTeamIds(List<Long> teamIds);
 }

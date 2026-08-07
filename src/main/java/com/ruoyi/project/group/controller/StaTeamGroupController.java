@@ -1,4 +1,5 @@
 package com.ruoyi.project.group.controller;
+
 import com.ruoyi.framework.web.controller.BaseController;
 import com.ruoyi.framework.web.domain.AjaxResult;
 import com.ruoyi.project.group.domain.StaTeamGroup;
@@ -42,17 +43,17 @@ public class StaTeamGroupController extends BaseController {
     }
 
     /**
-     * 根据联赛ID查询分组列表
+     * 根据联赛ID查询分组表格数据
+     * 返回包含表头和行数据的表格结构，用于前端展示积分榜
      *
      * @param leagueId 联赛ID
-     * @return 球队分组列表
+     * @return 分组表格数据列表
      */
     @GetMapping("/list")
     public AjaxResult listTeamGroups(@RequestParam Long leagueId) {
-        return AjaxResult.success(teamGroupService.selectTeamGroupsByLeagueId(leagueId));
+        return AjaxResult.success(teamGroupService.selectGroupTableByLeagueId(leagueId));
     }
-
-
+    
     /**
      * 新增多个球队ID到分组
      */

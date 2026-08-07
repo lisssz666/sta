@@ -79,4 +79,20 @@ public class StaPlayerController extends BaseController
     {
         return toAjax(staPlayerService.deleteStaPlayerByIds(ids));
     }
+
+    /**
+     * 根据组别和联赛查询球队及其球员信息
+     * 
+     * @param groupType 组别：0-全部，1-邀请组，2-公开组
+     * @param leagueId 联赛ID（可选，用于筛选指定联赛下的球队）
+     * @return 球队及球员信息列表
+     */
+    @ApiOperation(value = "根据组别查询球队及球员信息")
+    @GetMapping("/listByGroupType")
+    public AjaxResult listByGroupType(
+            @RequestParam(value = "groupType", defaultValue = "0") Integer groupType,
+            @RequestParam(value = "leagueId", required = false) Long leagueId)
+    {
+        return AjaxResult.success(staPlayerService.selectTeamsWithPlayersByGroupType(groupType, leagueId));
+    }
 }
