@@ -67,4 +67,14 @@ public interface StaGameMapper
      * @return 结果
      */
     public int deleteStaGameByIds(Long[] ids);
+
+    /**
+     * 根据球队ID更新比赛中的球队名称
+     * 当球队名称修改时，同步更新赛程表中的主客队名称
+     *
+     * @param teamId 球队ID
+     * @param teamName 新的球队名称
+     * @return 影响行数
+     */
+    public int updateTeamNameInGame(Long teamId, String teamName);
 }

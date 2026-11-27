@@ -153,7 +153,8 @@ public class StaRefereeInfoServiceImpl implements IStaRefereeInfoService {
      * 添加场地信息到裁判对象
      */
     private void addPitchInfo(StaRefereeInfoEntity referee) {
-        List<GameAddress> addresses = gameAddressService.getAllGameAddresses();
+        // 传null：裁判场景展示全部可选场地，不做账号隔离
+        List<GameAddress> addresses = gameAddressService.getAllGameAddresses(null);
         List<Map<String, String>> pitchList = new ArrayList<>();
         for (GameAddress address : addresses) {
             Map<String, String> pitchMap = new HashMap<>();

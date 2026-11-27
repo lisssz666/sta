@@ -72,8 +72,7 @@ public class TeamWithPlayersVO {
 
         /** 手机号 */
         private String phoneNumber;
-
-        /** 职位：1-球员，2-领队，3-教练等 */
-        private Integer role;
+        /** 职位：0-球员，1-领队，2-主教练，3-教练，4-球员兼教练，5-球员兼领队，6-领/教兼球员 */
+        private String role;
     }
 }

@@ -2,6 +2,7 @@ package com.ruoyi.project.game.organize.service.impl;
 
 import com.ruoyi.project.game.organize.domain.StaOrganizeGameEntity;
 import com.ruoyi.project.game.organize.mapper.StaOrganizeGameMapper;
+import com.ruoyi.project.game.organize.mapper.StaOrganizeGameTemplateMapper;
 import com.ruoyi.project.game.organize.service.IStaOrganizeGameService;
 import com.ruoyi.project.team.domain.StaTeam;
 import com.ruoyi.project.team.service.IStaTeamService;
@@ -13,6 +14,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 组织比赛Service实现类
@@ -22,13 +24,18 @@ import java.util.Map;
 public class StaOrganizeGameServiceImpl implements IStaOrganizeGameService {
     @Autowired
     private StaOrganizeGameMapper repository;
+
+    @Autowired
+    private StaOrganizeGameTemplateMapper templateMapper;
     
     @Autowired
     private IStaTeamService staTeamService;
 
     @Override
     public List<StaOrganizeGameEntity> list(StaOrganizeGameEntity entity) {
-        return repository.selectAllList(entity);
+        List<StaOrganizeGameEntity> list = repository.selectAllList(entity);
+        list.forEach(this::fillPublishTimeDesc);   // 填充相对发布时间
+        return list;
     }
 
     @Override
@@ -41,10 +48,29 @@ public class StaOrganizeGameServiceImpl implements IStaOrganizeGameService {
     public boolean removeById(Long id) {
         return repository.deleteById(id) > 0;
     }
-    
+
     @Override
     public StaOrganizeGameEntity getById(Long id) {
-        return repository.selectById(id);
+        StaOrganizeGameEntity game = repository.selectById(id);
+        fillPublishTimeDesc(game);                 // 单条查询同样返回相对时间
+        return game;
+    }
+
+    /**
+     * 填充发布时间描述（参考朋友圈）
+     * 刚刚 / N分钟前 / N小时前 / 昨天 / N天前 / 超过30天显示日期
+     */
+    private void fillPublishTimeDesc(StaOrganizeGameEntity game) {
+        if (game == null || game.getCreateTime() == null) return;
+        long minutes = (System.currentTimeMillis() - game.getCreateTime().getTime()) / 60000;
+        String desc;
+        if (minutes < 1)         desc = "刚刚";
+        else if (minutes < 60)   desc = minutes + "分钟前";
+        else if (minutes < 1440) desc = minutes / 60 + "小时前";
+        else if (minutes < 2880) desc = "昨天";
+        else if (minutes < 43200) desc = minutes / 1440 + "天前";
+        else desc = new java.text.SimpleDateFormat("yyyy-MM-dd").format(game.getCreateTime());
+        game.setPublishTimeDesc(desc);
     }
     
     @Override
@@ -66,6 +92,9 @@ public class StaOrganizeGameServiceImpl implements IStaOrganizeGameService {
         
         // 提取数据
         String preRemark = (String) requestData.getOrDefault("preRemark", "");
+        // 发布人信息（Controller 已根据登录token注入，服务端强制覆盖，不信任前端传值）
+        Long userId = Optional.ofNullable(requestData.get("userId")).map(v -> Long.valueOf(v.toString())).orElse(null);
+        String userPhone = (String) requestData.getOrDefault("userPhone", "");
         Object teamsObj = requestData.get("teams");
         List<Map<String, Object>> teams = null;
         
@@ -126,14 +155,24 @@ public class StaOrganizeGameServiceImpl implements IStaOrganizeGameService {
         
         // 提取后备注
         String postRemark = (String) requestData.getOrDefault("postRemark", "");
-        
+
+        // 二维码：前端传了就用，没传就从该用户最新模板自动取
+        String userQrcode = (String) requestData.get("userQrcode");
+        if ((userQrcode == null || userQrcode.isEmpty()) && userId != null) {
+            userQrcode = templateMapper.selectLatestQrcodeByUserId(userId);
+        }
+
         // 创建组织比赛实体
         StaOrganizeGameEntity entity = new StaOrganizeGameEntity();
         entity.setPreRemark(preRemark);
         entity.setTeams(teams);
         entity.setPostRemark(postRemark);
+        entity.setUserQrcode(userQrcode);
         // 设置默认状态为0（未开始）
         entity.setStatus(0);
+        // 绑定发布人（账号数据隔离）
+        entity.setUserId(userId);
+        entity.setUserPhone(userPhone);
         
         // 自动填充创建时间和更新时间
         Date currentTime = new Date();
@@ -309,7 +348,11 @@ public class StaOrganizeGameServiceImpl implements IStaOrganizeGameService {
             Boolean isHide = (Boolean) requestData.get("isHide");
             existingEntity.setIsHide(isHide);
         }
-        
+        // 二维码图片路径：更新约赛时同步
+        if (requestData.containsKey("userQrcode")) {
+            existingEntity.setUserQrcode((String) requestData.get("userQrcode"));
+        }
+
         // 更新更新时间
         existingEntity.setUpdateTime(new Date());
         

@@ -10,6 +10,10 @@
         <result property="leagueLogoPath"    column="league_logo"    />
         <result property="leagueNature"    column="league_nature"    />
         <result property="enrollTeam"    column="enroll_team"    />
+        <result property="maxTeamPlayers"    column="max_team_players"    />
+        <!-- 统计字段：由子查询实时计算，无对应物理列 -->
+        <result property="teamCount"    column="team_count"    />
+        <result property="totalPlayerCount"    column="total_player_count"    />
         <result property="host"    column="host"    />
         <result property="organizer"    column="organizer"    />
         <result property="coOrganizer"    column="co_organizer"    />
@@ -33,7 +37,15 @@
     </resultMap>
 
     <sql id="selectStaLeagueMatchVo">
-        select id, league_name, league_nature, league_logo, enroll_team, host, organizer, co_organizer, sponsor, title_sponsor, notes, location, league_status, enroll_starttime, enroll_endtime, game_starttime, game_endtime, contact_person, contact_phone, background_image, venue, create_by, create_time, update_by, update_time
+        select id, league_name, league_nature, league_logo, enroll_team, max_team_players,
+               /* 统计：联赛队伍数（本联赛下实际球队数量） */
+               (SELECT COUNT(*) FROM sta_team WHERE league_id = sta_league_match.id) AS team_count,
+               /* 统计：联赛总球员数（联赛下所有球队的球员总数，排除占位"其他"球员） */
+               (SELECT COUNT(*)
+                  FROM sta_player p
+                  INNER JOIN sta_team t ON p.team_id = t.id
+                 WHERE t.league_id = sta_league_match.id AND p.name != '其他') AS total_player_count,
+               host, organizer, co_organizer, sponsor, title_sponsor, notes, location, league_status, enroll_starttime, enroll_endtime, game_starttime, game_endtime, contact_person, contact_phone, background_image, venue, create_by, create_time, update_by, update_time
         from sta_league_match
     </sql>
 
@@ -60,6 +72,7 @@
             <if test="leagueLogoPath != null">league_logo,</if>
             <if test="leagueNature != null">league_nature,</if>
             <if test="enrollTeam != null">enroll_team,</if>
+            <if test="maxTeamPlayers != null">max_team_players,</if>
             <if test="host != null">host,</if>
             <if test="organizer != null">organizer,</if>
             <if test="coOrganizer != null">co_organizer,</if>
@@ -86,6 +99,7 @@
             <if test="leagueLogoPath != null">#{leagueLogoPath},</if>
             <if test="leagueNature != null">#{leagueNature},</if>
             <if test="enrollTeam != null">#{enrollTeam},</if>
+            <if test="maxTeamPlayers != null">#{maxTeamPlayers},</if>
             <if test="host != null">#{host},</if>
             <if test="organizer != null">#{organizer},</if>
             <if test="coOrganizer != null">#{coOrganizer},</if>
@@ -116,6 +130,7 @@
             <if test="leagueLogoPath != null">league_logo = #{leagueLogoPath},</if>
             <if test="leagueNature != null">league_nature = #{leagueNature},</if>
             <if test="enrollTeam != null">enroll_team = #{enrollTeam},</if>
+            <if test="maxTeamPlayers != null">max_team_players = #{maxTeamPlayers},</if>
             <if test="host != null">host = #{host},</if>
             <if test="organizer != null">organizer = #{organizer},</if>
             <if test="coOrganizer != null">co_organizer = #{coOrganizer},</if>

@@ -3,6 +3,7 @@ package com.ruoyi.project.team.service;
 import java.io.IOException;
 import java.util.List;
 import com.ruoyi.project.team.domain.StaTeam;
+import com.ruoyi.project.team.domain.vo.TeamGroupResultVO;
 
 /**
  * 球队信息Service接口
@@ -67,4 +68,13 @@ public interface IStaTeamService
      * @return 结果
      */
     public int deleteStaTeamById(Long id);
+
+    /**
+     * 按组别查询球队分组列表
+     * 
+     * @param leagueId 联赛ID（可选，为null时查全部）
+     * @param groupType 组别：0-全部，1-邀请组，2-公开组
+     * @return 分组结果（包含groups、totalGroups、totalTeams）
+     */
+    public TeamGroupResultVO selectTeamGroups(Long leagueId, Integer groupType);
 }

@@ -21,9 +21,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="verifyCode"   column="verify_code"/>
         <result property="groupType"   column="group_type"/>
         <result property="memberCount"   column="member_count"/>
+        <!-- 统计字段：当前报名人数（排除占位"其他"球员），由子查询实时计算 -->
+        <result property="enrollCount"   column="enroll_count"/>
         <result property="leagueId"   column="league_id"/>
         <result property="coachName"   column="coach_name"/>
         <result property="coachPhone"   column="coach_phone"/>
+        <result property="userId"      column="user_id"/>
+        <result property="userPhone"   column="user_phone"/>
         <result property="createBy"    column="create_by"/>
         <result property="createTime"  column="create_time"/>
         <result property="updateBy"    column="update_by"/>
@@ -31,16 +35,20 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectStaTeamVo">
-    select id, team_title, team_logo, team_photo, leader_name, leader_phone, city, home_color, away_color, team_introduction, attendance, time_slot, game_order_count, verify_code, group_type, 
-           (SELECT COUNT(*) FROM sta_player WHERE team_id = sta_team.id) AS member_count, 
-           league_id, coach_name, coach_phone, create_by, create_time, update_by, update_time
+    select id, team_title, team_logo, team_photo, leader_name, leader_phone, city, home_color, away_color, team_introduction, attendance, time_slot, game_order_count, verify_code, group_type,
+           (SELECT COUNT(*) FROM sta_player WHERE team_id = sta_team.id) AS member_count,
+           /* 统计：当前报名人数（排除占位"其他"球员） */
+           (SELECT COUNT(*) FROM sta_player WHERE team_id = sta_team.id AND name != '其他') AS enroll_count,
+           league_id, coach_name, coach_phone, user_id, user_phone, create_by, create_time, update_by, update_time
     from sta_team
 </sql>
 
     <sql id="selectStaTeamListVo">
-    select id, team_title, leader_name, leader_phone, city, home_color, away_color, team_introduction, attendance, time_slot, game_order_count, verify_code, group_type, 
-           (SELECT COUNT(*) FROM sta_player WHERE team_id = sta_team.id) AS member_count, 
-           league_id, coach_name, coach_phone, create_by, create_time, update_by, update_time
+    select id, team_title, leader_name, leader_phone, city, home_color, away_color, team_introduction, attendance, time_slot, game_order_count, verify_code, group_type,
+           (SELECT COUNT(*) FROM sta_player WHERE team_id = sta_team.id) AS member_count,
+           /* 统计：当前报名人数（排除占位"其他"球员） */
+           (SELECT COUNT(*) FROM sta_player WHERE team_id = sta_team.id AND name != '其他') AS enroll_count,
+           league_id, coach_name, coach_phone, user_id, user_phone, create_by, create_time, update_by, update_time
     from sta_team
 </sql>
 
@@ -52,6 +60,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="city != null and city != ''"> and city = #{city}</if>
             <if test="groupType != null"> and group_type = #{groupType}</if>
             <if test="leagueId != null"> and league_id = #{leagueId}</if>
+            <!-- 账号数据隔离：只查当前用户创建的球队 -->
+            <if test="userId != null"> and user_id = #{userId}</if>
         </where>
         order by create_time desc
     </select>
@@ -89,6 +99,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="leagueId != null">league_id,</if>
             <if test="coachName != null">coach_name,</if>
             <if test="coachPhone != null">coach_phone,</if>
+            <if test="userId != null">user_id,</if>
+            <if test="userPhone != null">user_phone,</if>
             <if test="createBy != null">create_by,</if>
             <if test="createTime != null">create_time,</if>
             <if test="updateBy != null">update_by,</if>
@@ -112,6 +124,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="leagueId != null">#{leagueId},</if>
             <if test="coachName != null">#{coachName},</if>
             <if test="coachPhone != null">#{coachPhone},</if>
+            <if test="userId != null">#{userId},</if>
+            <if test="userPhone != null">#{userPhone},</if>
             <if test="createBy != null">#{createBy},</if>
             <if test="createTime != null">#{createTime},</if>
             <if test="updateBy != null">#{updateBy},</if>

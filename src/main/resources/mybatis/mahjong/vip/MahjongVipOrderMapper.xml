@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.project.mahjong.vip.mapper.MahjongVipOrderMapper">
+
+    <resultMap id="VipOrderResult" type="com.ruoyi.project.mahjong.vip.domain.MahjongVipOrder">
+        <result property="id"             column="id"/>
+        <result property="orderNo"       column="order_no"/>
+        <result property="userId"        column="user_id"/>
+        <result property="vipDays"       column="vip_days"/>
+        <result property="vipName"       column="vip_name"/>
+        <result property="payAmount"     column="pay_amount"/>
+        <result property="payStatus"     column="pay_status"/>
+        <result property="transactionId" column="transaction_id"/>
+        <result property="openid"        column="openid"/>
+        <result property="payTime"       column="pay_time"/>
+        <result property="createTime"    column="create_time"/>
+        <result property="updateTime"    column="update_time"/>
+    </resultMap>
+
+    <select id="selectByOrderNo" resultMap="VipOrderResult">
+        SELECT id, order_no, user_id, vip_days, vip_name, pay_amount, pay_status,
+               transaction_id, openid, pay_time, create_time, update_time
+        FROM mahjong_vip_order WHERE order_no = #{orderNo}
+    </select>
+
+</mapper>

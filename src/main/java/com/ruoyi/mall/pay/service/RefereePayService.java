@@ -109,9 +109,14 @@ public class RefereePayService {
      * @return 用户openid
      */
     private String getOpenidByCode(String code) throws Exception {
-        // 1. 先从Redis缓存中查找
+        // 1. 先从Redis缓存中查找（Redis 不可用时降级：跳过缓存直接调微信）
         String cacheKey = "referee:code:" + code;
-        String openid = redisTemplate.opsForValue().get(cacheKey);
+        String openid = null;
+        try {
+            openid = redisTemplate.opsForValue().get(cacheKey);
+        } catch (Exception e) {
+            System.out.println("Redis 不可用，跳过 openid 缓存读取：" + e.getMessage());
+        }
         if (openid != null) {
             System.out.println("从缓存获取openid：" + openid);
             return openid;
@@ -138,9 +143,13 @@ public class RefereePayService {
             throw new RuntimeException("返回无 openid");
         }
 
-        // 3. 写入Redis缓存（5分钟过期）
-        redisTemplate.opsForValue().set(cacheKey, openid, Duration.ofMinutes(5));
-        System.out.println("openid写入缓存成功，key：" + cacheKey);
+        // 3. 写入Redis缓存（5分钟过期），Redis 不可用不影响支付流程
+        try {
+            redisTemplate.opsForValue().set(cacheKey, openid, Duration.ofMinutes(5));
+            System.out.println("openid写入缓存成功，key：" + cacheKey);
+        } catch (Exception e) {
+            System.out.println("Redis 不可用，跳过 openid 缓存写入：" + e.getMessage());
+        }
 
         return openid;
     }

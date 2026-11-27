@@ -10,6 +10,10 @@ import com.ruoyi.mall.order.service.LivePersonOrderService;
 import com.ruoyi.mall.order.service.MallOrderService;
 import com.ruoyi.mall.order.service.RefereeOrderService;
 import com.ruoyi.mall.order.service.UnifiedOrderService;
+import com.ruoyi.project.mahjong.vip.domain.MahjongVipOrder;
+import com.ruoyi.project.mahjong.vip.service.IMahjongVipService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
@@ -35,12 +39,16 @@ import java.util.stream.Collectors;
 @RequestMapping("/unified-order")
 public class UnifiedOrderController extends BaseController {
 
+    /** 调试日志 */
+    private static final Logger log = LoggerFactory.getLogger(UnifiedOrderController.class);
+
     /**
      * 订单类型常量定义
      */
     private static final String ORDER_TYPE_REF = "REF";      // 裁判订单
     private static final String ORDER_TYPE_LIVE = "LIVE";    // 直播订单
     private static final String ORDER_TYPE_MALL = "MALL";    // 商品订单
+    private static final String ORDER_TYPE_VIP = "VIP";      // 麻将会员订单
 
     @Autowired
     private RefereeOrderService refereeOrderService;
@@ -54,6 +62,9 @@ public class UnifiedOrderController extends BaseController {
     @Autowired
     private UnifiedOrderService unifiedOrderService;
 
+    @Autowired
+    private IMahjongVipService mahjongVipService;
+
     /**
      * 从请求中获取用户ID
      * 优先从请求头的Authorization token中解析，其次从请求参数userId中获取
@@ -65,11 +76,13 @@ public class UnifiedOrderController extends BaseController {
     private Long getUserId(HttpServletRequest request, Long userIdParam) {
         // 1. 优先从URL参数获取
         if (userIdParam != null && userIdParam > 0) {
+            log.info("从URL参数获取用户ID：userId={}", userIdParam);
             return userIdParam;
         }
 
         // 2. 从请求头的Authorization获取token
         String token = request.getHeader("Authorization");
+        log.info("从请求头获取token：token={}", token);
         if (StringUtils.hasText(token)) {
             Long userId = TokenUtil.getUserIdFromToken(token);
             if (userId != null) {
@@ -92,11 +105,19 @@ public class UnifiedOrderController extends BaseController {
      * @return 创建结果
      */
     @PostMapping("/create")
-    public AjaxResult createOrder(@RequestBody UnifiedCreateOrderRequest request) {
+    public AjaxResult createOrder(@RequestBody UnifiedCreateOrderRequest request,
+                                  HttpServletRequest httpRequest) {
         try {
+            // 0. 调试日志：打印原始请求关键字段
+            log.info("创建订单请求：orderType={}, userId={}, packageKey={}, totalAmount={}, itemCount={}",
+                    request.getOrderType(), request.getUserId(), request.getPackageKey(),
+                    request.getTotalAmount(),
+                    request.getItems() == null ? 0 : request.getItems().size());
+
             // 1. 参数校验
             String error = validateCreateRequest(request);
             if (StringUtils.hasText(error)) {
+                log.warn("创建订单参数校验失败：orderType={}, error={}", request.getOrderType(), error);
                 return AjaxResult.error(error);
             }
 
@@ -126,15 +147,32 @@ public class UnifiedOrderController extends BaseController {
                     CreateOrderDTO dtoMall = convertToMallDTO(request);
                     result = mallOrderService.createOrder(dtoMall);
                     break;
+                case ORDER_TYPE_VIP:
+                    // 麻将会员订单创建（userId 从 token 解析，前端传值，优先从token解析） 
+                    Long vipUserId = getUserId(httpRequest, request.getUserId());
+                    if (vipUserId == null) {
+                        log.warn("麻将会员下单失败：未获取到登录用户");
+                        return AjaxResult.error("请先登录");
+                    }
+                    log.info("开始创建麻将会员订单：userId={}, packageKey={}", vipUserId, request.getPackageKey());
+                    result = mahjongVipService.createOrder(request.getPackageKey(), vipUserId);
+                    // 打印下单结果（含订单号、套餐、金额）
+                    log.info("麻将会员订单创建完成：userId={}, packageKey={}, result={}",
+                            vipUserId, request.getPackageKey(), result);
+                    break;
                 default:
                     throw new IllegalArgumentException("不支持的订单类型");
             }
 
+            log.info("创建订单成功：orderType={}, result={}", request.getOrderType(), result);
             return AjaxResult.success(result);
 
         } catch (IllegalArgumentException e) {
+            log.warn("创建订单失败（参数异常）：orderType={}, error={}", request.getOrderType(), e.getMessage());
             return AjaxResult.error(e.getMessage());
         } catch (Exception e) {
+            log.error("创建订单异常：orderType={}, packageKey={}", request.getOrderType(),
+                    request.getPackageKey(), e);
             return AjaxResult.error("创建订单失败：" + e.getMessage());
         }
     }
@@ -166,6 +204,9 @@ public class UnifiedOrderController extends BaseController {
             // 1. 参数校验
             if (!validateOrderType(orderType)) {
                 return AjaxResult.error("不支持的订单类型");
+            }
+            if (ORDER_TYPE_VIP.equals(orderType)) {
+                return AjaxResult.error("会员订单不支持删除操作");
             }
             if (id == null || id <= 0) {
                 return AjaxResult.error("订单 ID 非法");
@@ -213,6 +254,9 @@ public class UnifiedOrderController extends BaseController {
             // 1. 参数校验
             if (!validateOrderType(request.getOrderType())) {
                 return AjaxResult.error("不支持的订单类型");
+            }
+            if (ORDER_TYPE_VIP.equals(request.getOrderType())) {
+                return AjaxResult.error("会员订单不支持修改操作");
             }
             if (request.getOrderData() == null) {
                 return AjaxResult.error("订单数据不能为空");
@@ -290,6 +334,10 @@ public class UnifiedOrderController extends BaseController {
                 case ORDER_TYPE_MALL:
                     vo = mallOrderService.getOrderVOByUserId(currentUserId, id);
                     break;
+                case ORDER_TYPE_VIP:
+                    MahjongVipOrder vipOrder = mahjongVipService.getOrderByUserIdAndId(currentUserId, id);
+                    vo = vipOrder;
+                    break;
                 default:
                     throw new IllegalArgumentException("不支持的订单类型");
             }
@@ -332,6 +380,9 @@ public class UnifiedOrderController extends BaseController {
             // 1. 参数校验
             if (!validateOrderType(orderType)) {
                 return AjaxResult.error("不支持的订单类型");
+            }
+            if (ORDER_TYPE_VIP.equals(orderType)) {
+                return AjaxResult.error("会员订单不支持取消操作");
             }
             if (id == null || id <= 0) {
                 return AjaxResult.error("订单 ID 非法");
@@ -443,6 +494,9 @@ public class UnifiedOrderController extends BaseController {
             case ORDER_TYPE_MALL:
                 validationResult = validateMallOrder(request);
                 break;
+            case ORDER_TYPE_VIP:
+                validationResult = validateVipOrder(request);
+                break;
             default:
                 validationResult = "不支持的订单类型";
                 break;
@@ -456,7 +510,8 @@ public class UnifiedOrderController extends BaseController {
     private boolean validateOrderType(String orderType) {
         return ORDER_TYPE_REF.equals(orderType) ||
                ORDER_TYPE_LIVE.equals(orderType) ||
-               ORDER_TYPE_MALL.equals(orderType);
+               ORDER_TYPE_MALL.equals(orderType) ||
+               ORDER_TYPE_VIP.equals(orderType);
     }
 
     /**
@@ -506,6 +561,16 @@ public class UnifiedOrderController extends BaseController {
         }
         if (request.getItems() == null || request.getItems().isEmpty()) {
             return "订单商品不能为空";
+        }
+        return "";
+    }
+
+    /**
+     * 校验麻将会员订单参数
+     */
+    private String validateVipOrder(UnifiedCreateOrderRequest request) {
+        if (request.getPackageKey() == null) {
+            return "套餐编号 packageKey 不能为空（1-周 2-半月 3-月 4-季 5-半年）";
         }
         return "";
     }
@@ -648,6 +713,7 @@ class UnifiedCreateOrderRequest {
     private List<OrderItemRequest> items;  // 商品列表（商品订单用）
     private String address;            // 收货地址（商品订单用）
     private Long merchantId;            // 商铺id（商品订单用）
+    private Integer packageKey;        // 会员套餐编号（麻将会员订单用：1-周 2-半月 3-月 4-季 5-半年）
 
     // Getter 和 Setter
     public String getOrderType() { return orderType; }
@@ -682,6 +748,8 @@ class UnifiedCreateOrderRequest {
     public void setAddress(String address) { this.address = address; }
     public Long getMerchantId() { return merchantId; }
     public void setMerchantId(Long merchantId) { this.merchantId = merchantId; }
+    public Integer getPackageKey() { return packageKey; }
+    public void setPackageKey(Integer packageKey) { this.packageKey = packageKey; }
      
 }
 

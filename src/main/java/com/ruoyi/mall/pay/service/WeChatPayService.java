@@ -70,9 +70,14 @@ public class WeChatPayService {
      * 通过code获取openid
      */
     private String getOpenidByCode(String code) throws Exception {
-        // 1. 先看缓存
+        // 1. 先看缓存（Redis 不可用时降级：跳过缓存直接调微信）
         String cacheKey = "wx:code:" + code;
-        String openid = redisTemplate.opsForValue().get(cacheKey);
+        String openid = null;
+        try {
+            openid = redisTemplate.opsForValue().get(cacheKey);
+        } catch (Exception e) {
+            System.out.println("Redis 不可用，跳过 openid 缓存读取：" + e.getMessage());
+        }
         if (openid != null) {
             return openid;
         }
@@ -96,8 +101,12 @@ public class WeChatPayService {
         if (openid == null) {
             throw new RuntimeException("返回无 openid");
         }
-        // 3. 写缓存（5 分钟过期）
-        redisTemplate.opsForValue().set(cacheKey, openid, Duration.ofMinutes(5));
+        // 3. 写缓存（5 分钟过期），Redis 不可用不影响支付流程
+        try {
+            redisTemplate.opsForValue().set(cacheKey, openid, Duration.ofMinutes(5));
+        } catch (Exception e) {
+            System.out.println("Redis 不可用，跳过 openid 缓存写入：" + e.getMessage());
+        }
         return openid;
     }
 

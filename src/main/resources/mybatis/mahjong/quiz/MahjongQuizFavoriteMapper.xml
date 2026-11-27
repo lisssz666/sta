@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.project.mahjong.quiz.mapper.MahjongQuizFavoriteMapper">
+
+    <!-- 新增收藏 -->
+    <insert id="insert" parameterType="com.ruoyi.project.mahjong.quiz.domain.MahjongQuizFavorite"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO mahjong_quiz_favorite (user_id, question_id, create_time)
+        VALUES (#{userId}, #{questionId}, #{createTime})
+    </insert>
+
+    <!-- 取消收藏：物理删除（表无 deleted 字段，不能走 BaseMapper 逻辑删除） -->
+    <delete id="deleteByUserAndQuestion">
+        DELETE FROM mahjong_quiz_favorite
+        WHERE user_id = #{userId} AND question_id = #{questionId}
+    </delete>
+
+    <!-- 是否已收藏 -->
+    <select id="countByUserAndQuestion" resultType="int">
+        SELECT COUNT(*) FROM mahjong_quiz_favorite
+        WHERE user_id = #{userId} AND question_id = #{questionId}
+    </select>
+
+    <!-- 批量查询某用户已收藏的题目ID列表 -->
+    <select id="selectFavoriteQuestionIds" resultType="long">
+        SELECT question_id FROM mahjong_quiz_favorite
+        WHERE user_id = #{userId}
+          AND question_id IN
+        <foreach collection="questionIds" item="qid" open="(" separator="," close=")">
+            #{qid}
+        </foreach>
+    </select>
+
+</mapper>

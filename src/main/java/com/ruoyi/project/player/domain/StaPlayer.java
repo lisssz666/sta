@@ -31,6 +31,15 @@ public class StaPlayer extends BaseEntity
     /** 所属球队id */
     private Long teamId;
 
+    /** 创建用户ID（账号数据隔离：每账号只能看/管理自己球队的球员） */
+    private Long userId;
+
+    /** 创建用户手机号（便于前端展示） */
+    private String userPhone;
+
+    /** 当前报名人数（统计：该球员所属球队的报名球员数，排除占位"其他"球员，实时计算） */
+    private Integer enrollCount;
+
     /** 球员logo */
     private MultipartFile logo;
 
@@ -61,8 +70,8 @@ public class StaPlayer extends BaseEntity
     /** 保险证明路径 */
     private String insuranceCertificatePath;
 
-    /** 职位：1-球员，2-领队，3-教练，4-球员兼教练，5-球员兼领队，6-领队兼教练 */
-    private Integer role;
+    /** 职位：0-球员，1-"领队，2-主教练，3-教练，4-球员兼领队，5-球员兼教练，6-领/教兼球员 */
+    private String role;
 
     /**
      * 覆盖父类的getCreateTime，用@JsonProperty强制序列化

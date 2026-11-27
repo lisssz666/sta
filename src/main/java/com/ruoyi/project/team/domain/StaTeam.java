@@ -72,8 +72,11 @@ public class StaTeam extends BaseEntity {
     /** 组别：0-全部，1-邀请组，2-公开组 */
     private Integer groupType;
 
-    /** 人数 */
+    /** 人数（含占位"其他"球员，统计字段） */
     private Integer memberCount;
+
+    /** 当前报名人数（统计：本球队实际报名球员数，排除占位"其他"球员，实时计算） */
+    private Integer enrollCount;
 
     /** 联赛ID */
     private Long leagueId;
@@ -83,6 +86,12 @@ public class StaTeam extends BaseEntity {
 
     /** 教练联系电话 */
     private String coachPhone;
+
+    /** 创建用户ID（账号数据隔离：每账号只能看/管理自己的球队） */
+    private Long userId;
+
+    /** 创建用户手机号（便于前端展示） */
+    private String userPhone;
 }
 
  

@@ -3,6 +3,10 @@ package com.ruoyi.mall.pay.controller;
 import com.ruoyi.mall.pay.service.LivePersonPayService;
 import com.ruoyi.mall.pay.service.RefereePayService;
 import com.ruoyi.mall.pay.service.WeChatPayService;
+import com.ruoyi.mall.pay.service.utils.WXPayUtility;
+import com.ruoyi.project.mahjong.vip.service.IMahjongVipService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -15,7 +19,7 @@ import java.util.Map;
 /**
  * 统一支付控制器
  * <p>
- * 整合裁判支付、直播支付、商品支付三大支付场景，通过 payType 参数区分支付类型
+ * 整合裁判支付、直播支付、商品支付、麻将支付四大支付场景，通过 payType 参数区分支付类型
  * 提供统一支付下单、支付回调处理、订单查询、订单退款等核心功能
  * </p>
  *
@@ -33,6 +37,7 @@ public class UnifiedPayController {
     private static final String PAY_TYPE_REF = "REF";      // 裁判支付
     private static final String PAY_TYPE_LIVE = "LIVE";    // 直播支付
     private static final String PAY_TYPE_MALL = "MALL";    // 商品支付
+    private static final String PAY_TYPE_MAHJONG = "MAHJONG";  // 麻将会员支付（MJ 前缀订单）
 
     @Autowired
     private RefereePayService refereePayService;
@@ -42,6 +47,14 @@ public class UnifiedPayController {
 
     @Autowired
     private WeChatPayService weChatPayService;
+
+    /** 麻将会员服务（独立模块，不修改原有支付逻辑） */
+    @Autowired
+    private IMahjongVipService mahjongVipService;
+
+    /** 支付回调解密 APIv3 Key */
+    @Value("${wechat.pay.APIv3_key}")
+    private String apiV3Key;
 
     /**
      * 统一支付下单接口
@@ -87,6 +100,10 @@ public class UnifiedPayController {
                 case PAY_TYPE_MALL:
                     paymentParams = weChatPayService.getPaymentParams(code, amount, outTradeNo, description);
                     break;
+                // 麻将会员：与 MALL 同为微信 JSAPI 支付，复用 WeChatPayService 下单
+                case PAY_TYPE_MAHJONG:
+                    paymentParams = weChatPayService.getPaymentParams(code, amount, outTradeNo, description);
+                    break;
                 default:
                     throw new IllegalArgumentException("不支持的支付类型: " + payType);
             }
@@ -130,6 +147,10 @@ public class UnifiedPayController {
                     break;
                 case PAY_TYPE_MALL:
                     weChatPayService.handlePayNotify(notifyData);
+                    break;
+                // 麻将会员回调：自己解密拿 orderNo + transactionId，再交 vipService 开通
+                case PAY_TYPE_MAHJONG:
+                    handleMahjongNotify(notifyData);
                     break;
                 default:
                     throw new IllegalArgumentException("无法识别的支付类型");
@@ -180,6 +201,9 @@ public class UnifiedPayController {
                     orderInfo = livePersonPayService.queryOrder(outTradeNo, transactionId);
                     break;
                 case PAY_TYPE_MALL:
+                    orderInfo = weChatPayService.queryOrder(outTradeNo, transactionId);
+                    break;
+                case PAY_TYPE_MAHJONG:
                     orderInfo = weChatPayService.queryOrder(outTradeNo, transactionId);
                     break;
                 default:
@@ -247,6 +271,9 @@ public class UnifiedPayController {
                 case PAY_TYPE_MALL:
                     refundInfo = weChatPayService.refundOrder(outTradeNo, transactionId, outRefundNo, amount);
                     break;
+                case PAY_TYPE_MAHJONG:
+                    refundInfo = weChatPayService.refundOrder(outTradeNo, transactionId, outRefundNo, amount);
+                    break;
                 default:
                     throw new IllegalArgumentException("不支持的支付类型");
             }
@@ -275,7 +302,7 @@ public class UnifiedPayController {
         }
         String payType = String.valueOf(request.get("payType"));
         if (!validatePayType(payType)) {
-            return "不支持的支付类型: " + payType + "，支持的类型: REF(裁判), LIVE(直播), MALL(商品)";
+            return "不支持的支付类型: " + payType + "，支持的类型: REF(裁判), LIVE(直播), MALL(商品), MAHJONG(麻将会员)";
         }
 
         // 校验核心支付参数
@@ -306,7 +333,10 @@ public class UnifiedPayController {
      * @return 是否合法
      */
     private boolean validatePayType(String payType) {
-        return PAY_TYPE_REF.equals(payType) || PAY_TYPE_LIVE.equals(payType) || PAY_TYPE_MALL.equals(payType);
+        return PAY_TYPE_REF.equals(payType)
+                || PAY_TYPE_LIVE.equals(payType)
+                || PAY_TYPE_MALL.equals(payType)
+                || PAY_TYPE_MAHJONG.equals(payType);
     }
 
     /**
@@ -337,6 +367,9 @@ public class UnifiedPayController {
             case PAY_TYPE_MALL:
                 description = "商品购买";
                 break;
+            case PAY_TYPE_MAHJONG:
+                description = "麻将会员";
+                break;
             default:
                 description = "订单支付";
                 break;
@@ -361,8 +394,34 @@ public class UnifiedPayController {
             return PAY_TYPE_LIVE;
         } else if (notifyData.contains("YL")) {
             return PAY_TYPE_MALL;
+        } else if (notifyData.contains("MJ")) {
+            return PAY_TYPE_MAHJONG;
         }
         // 默认返回裁判支付
         return PAY_TYPE_REF;
+    }
+
+    /**
+     * 麻将会员专属回调处理：
+     * 从微信通知中解密 resource 拿到 out_trade_no + transaction_id，
+     * 再委托 mahjongVipService 开通会员。
+     */
+    private void handleMahjongNotify(String notifyData) throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        Map<String, Object> notifyMap = mapper.readValue(notifyData, Map.class);
+        Map<String, Object> resource = (Map<String, Object>) notifyMap.get("resource");
+        if (resource == null) {
+            throw new IllegalArgumentException("麻将会员回调缺少 resource 字段");
+        }
+        String plainJson = WXPayUtility.decrypt(
+                (String) resource.get("ciphertext"),
+                (String) resource.get("associated_data"),
+                (String) resource.get("nonce"),
+                apiV3Key);
+        Map<String, Object> plain = mapper.readValue(plainJson, Map.class);
+        String outTradeNo = (String) plain.get("out_trade_no");
+        String transactionId = (String) plain.get("transaction_id");
+
+        mahjongVipService.handlePayNotify(outTradeNo, transactionId);
     }
 }

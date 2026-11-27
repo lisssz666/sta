@@ -18,11 +18,11 @@ ruoyi:
 # 开发环境配置
 server:
   port: 8088
-  # ssl:
-  #   key-store: classpath:ybyoulan.cn.pfx
-  #   key-store-type: PKCS12
-  #   key-store-password: 3ro46543n4mb
-  #   key-alias: ybyoulan.cn
+  ssl:
+    key-store: classpath:ybyoulan.cn.pfx
+    key-store-type: PKCS12
+    key-store-password: 4bi9na08y9wz
+    key-alias: ybyoulan.cn
   servlet:
     # 应用的访问路径
     context-path: /
@@ -88,7 +88,7 @@ spring:
       enabled: true
   # redis 配置
   redis:
-    enabled: true
+    enabled: false
     # 地址
 #    host: 127.0.0.1
     host: 114.132.162.213
@@ -97,7 +97,7 @@ spring:
     # 数据库索引
     database: 2
     # 密码
-    password: 
+    password: Admin123!
     # 连接超时时间
     timeout: 20s
     lettuce:
@@ -131,7 +131,7 @@ mybatis:
     # 搜索指定包别名
     typeAliasesPackage: com.ruoyi.project.**.domain
     # 配置mapper的扫描，找到所有的mapper.xml映射文件
-    mapperLocations: classpath*:mybatis/**/*Mapper.xml
+    mapperLocations: classpath*:mybatis/*/*.xml,classpath*:mybatis/mahjong/*/*.xml
     # 加载全局的配置文件
     configLocation: classpath:mybatis/mybatis-config.xml
 
@@ -142,7 +142,7 @@ mybatis-plus:
       logic-delete-field: deleted
       logic-delete-value: 1
       logic-not-delete-value: 0
-  mapper-locations: classpath*:mybatis/*/*.xml
+  mapper-locations: classpath*:mybatis/*/*.xml,classpath*:mybatis/mahjong/*/*.xml
   configuration:
     cache-enabled: true
     use-generated-keys: true

@@ -52,6 +52,36 @@ public class StaOrganizeGameEntity extends BaseEntity{
      */
     @Column(name = "is_hide")
     private Boolean isHide;
-    
+
+    /** 发布用户ID（账号数据隔离：每账号只能看/管理自己的约赛） */
+    @Column(name = "user_id")
+    private Long userId;
+
+    /** 发布用户手机号（便于前端直接展示发布人） */
+    @Column(name = "user_phone", length = 20)
+    private String userPhone;
+
+    /** 用户二维码（联系方式图片URL，发布时自动从该用户最新模板填充） */
+    @Column(name = "user_qrcode", length = 500)
+    private String userQrcode;
+
 // getter/setter 省略
+
+    // ==================== 搜索条件字段（数据库已有列，用于列表查询过滤） ====================
+
+    /** 比赛时间段（搜索条件：精确匹配，如 "19:00-21:00"） */
+    @Column(name = "game_time", length = 32)
+    private String gameTime;
+
+    /** 水平描述（搜索条件：模糊匹配） */
+    @Column(name = "level", length = 32)
+    private String level;
+
+    /** 场地（搜索条件：模糊匹配） */
+    @Column(name = "venue", length = 255)
+    private String venue;
+
+    /** 发布时间描述（刚刚/1分钟前/1小时前/昨天/…，非数据库字段） */
+    @TableField(exist = false)
+    private String publishTimeDesc;
 }

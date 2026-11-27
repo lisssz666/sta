@@ -14,6 +14,7 @@ import com.ruoyi.framework.aspectj.lang.annotation.Excel.ColumnType;
 import com.ruoyi.framework.aspectj.lang.annotation.Excel.Type;
 import com.ruoyi.framework.aspectj.lang.annotation.Excels;
 import com.ruoyi.framework.web.domain.BaseEntity;
+import com.baomidou.mybatisplus.annotation.TableField;
 
 /**
  * 用户对象 sys_user
@@ -92,13 +93,17 @@ public class SysUser extends BaseEntity
     /** 角色ID */
     private Long roleId;
 
-    /** 会员 */
-    private String memberVip;
+    /** 会员（0-非会员，1-会员） */
+    private String memberVip = "0";
 
     /** 会员创建时间 */
     private Date vipCreateTime;
 
-    /** 会员剩余天数 */
+    /** 会员到期时间（支持未到期续期顺延） */
+    private Date vipExpireTime;
+
+    /** 会员剩余天数（查询时计算得出，非持久化） */
+    @TableField(exist = false)
     private Long vipDayRemain;
 
     /** 微信OpenID */
@@ -328,6 +333,14 @@ public class SysUser extends BaseEntity
 
     public void setVipCreateTime(Date vipCreateTime) {
         this.vipCreateTime = vipCreateTime;
+    }
+
+    public Date getVipExpireTime() {
+        return vipExpireTime;
+    }
+
+    public void setVipExpireTime(Date vipExpireTime) {
+        this.vipExpireTime = vipExpireTime;
     }
 
     public Long getVipDayRemain() {

@@ -420,19 +420,19 @@ public class StaGameServiceImpl implements IStaGameService
         staGameMapper.updateStaGame(game);
     }
 
-    // 封装日期格式化逻辑到单独的方法中
+    // 封装日期格式化逻辑到单独的方法中，使用Locale.CHINA确保中文输出
     public static String formatPlayingTime(String playingTime) {
         if (playingTime == null) {
             return null;
         }
-        SimpleDateFormat inputFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault());
-        SimpleDateFormat outputFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm EE", Locale.getDefault());
+        SimpleDateFormat inputFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA);
+        SimpleDateFormat outputFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm EE", Locale.CHINA);
         try {
             Date date = inputFormat.parse(playingTime);
             return outputFormat.format(date);
         } catch (ParseException e) {
-            e.printStackTrace(); // 或者记录日志，而不是直接打印堆栈跟踪
-            return playingTime; // 返回原始字符串或者null，取决于你的业务需求
+            e.printStackTrace();
+            return playingTime;
         }
     }
 

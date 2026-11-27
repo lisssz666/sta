@@ -244,12 +244,23 @@ public class StaPlayerServiceImpl implements IStaPlayerService
      * 0-全部，1-邀请组，2-公开组
      */
     private String convertGroupTypeToString(Integer groupType) {
-        if (groupType == null) {
-            return "全部";
-        }
+        if (groupType == null) return "未知";
         switch (groupType) {
+            case 0: return "无组别";
             case 1: return "邀请组";
             case 2: return "公开组";
+            case 3: return "企业组";
+            case 4: return "跨境组";
+            case 5: return "甲组";
+            case 6: return "乙组";
+            case 7: return "机关组";
+            case 8: return "女子组‌";
+            case 9: return "社会组";
+            case 10: return "学生组";
+            case 11: return "A组";
+            case 12: return "B组";
+            case 13: return "C组";
+            case 14: return "D组";
             default: return "全部";
         }
     }

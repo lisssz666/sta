@@ -163,7 +163,8 @@ public class LivePersonServiceImpl extends ServiceImpl<LivePersonMapper, LivePer
      * 添加场地信息到直播人员对象
      */
     private void addPitchInfo(LivePerson livePerson) {
-        List<GameAddress> addresses = gameAddressService.getAllGameAddresses();
+        // 传null：直播场景展示全部可选场地，不做账号隔离
+        List<GameAddress> addresses = gameAddressService.getAllGameAddresses(null);
         List<Map<String, String>> pitchList = new ArrayList<>();
         for (GameAddress address : addresses) {
             Map<String, String> pitchMap = new HashMap<>();

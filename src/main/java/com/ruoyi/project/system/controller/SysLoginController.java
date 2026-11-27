@@ -57,7 +57,7 @@ public class SysLoginController
                 loginBody.getUuid(),loginBody.getIsApplets());
         //获取用户信息
         SysUser user = iSysUserService.selectUserByUserName(name);
-        String memberVip = user.getMemberVip();
+        String memberVip = user.getMemberVip() == null ? "0" : user.getMemberVip();
         log.info("roles ======" +memberVip);
         ajax.put(Constants.TOKEN, token);
         ajax.put("memberVip", memberVip);

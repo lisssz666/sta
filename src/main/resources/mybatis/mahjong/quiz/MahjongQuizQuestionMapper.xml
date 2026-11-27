@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.project.mahjong.quiz.mapper.MahjongQuizQuestionMapper">
+
+    <!-- resultMap：hand_tiles / options 显式指定 JacksonTypeHandler -->
+    <resultMap id="QuestionResult" type="com.ruoyi.project.mahjong.quiz.domain.MahjongQuizQuestion">
+        <result property="id"               column="id"/>
+        <result property="questionIndex"    column="question_index"/>
+        <result property="title"            column="title"/>
+        <result property="handTiles"        column="hand_tiles"
+                typeHandler="com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler"/>
+        <result property="optionList"      column="options"
+                typeHandler="com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler"/>
+        <result property="correctAnswer"    column="correct_answer"/>
+        <result property="analysisText"     column="analysis_text"/>
+        <result property="analysisTileCode" column="analysis_tile_code"/>
+        <result property="difficulty"       column="difficulty"/>
+        <result property="quizType"         column="quiz_type"/>
+        <result property="status"           column="status"/>
+        <result property="createBy"         column="create_by"/>
+        <result property="createTime"       column="create_time"/>
+        <result property="updateBy"         column="update_by"/>
+        <result property="updateTime"       column="update_time"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id, question_index, title, difficulty, quiz_type, hand_tiles, options, correct_answer,
+        analysis_text, analysis_tile_code, status,
+        create_by, create_time, update_by, update_time
+    </sql>
+
+    <!-- 查询列表：支持 status / difficulty 筛选，按 questionIndex 升序 -->
+    <select id="selectList" resultMap="QuestionResult">
+        SELECT <include refid="Base_Column_List"/>
+        FROM mahjong_quiz_question
+        <where>
+            <if test="status != null">AND status = #{status}</if>
+            <if test="questionIndex != null">AND question_index = #{questionIndex}</if>
+            <if test="difficulty != null">AND difficulty = #{difficulty}</if>
+            <if test="quizType != null">AND quiz_type = #{quizType}</if>
+            <if test="title != null and title != ''">AND title LIKE CONCAT('%', #{title}, '%')</if>
+        </where>
+        ORDER BY question_index ASC, id ASC
+    </select>
+
+    <!-- 判断手牌是否已存在：JSON 列直接对比（handTiles 已升序排列） -->
+    <select id="countByHandTiles" parameterType="string" resultType="int">
+        SELECT COUNT(*) FROM mahjong_quiz_question
+        WHERE hand_tiles = CAST(#{handTilesJson} AS JSON) 
+    </select>
+
+    <!-- 新增：显式指定 JacksonTypeHandler -->
+    <insert id="insert" parameterType="com.ruoyi.project.mahjong.quiz.domain.MahjongQuizQuestion"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO mahjong_quiz_question
+        (question_index, title, difficulty, quiz_type, hand_tiles, options, correct_answer,
+         analysis_text, analysis_tile_code, status,
+         create_by, create_time, update_by, update_time)
+        VALUES
+        (#{questionIndex}, #{title}, #{difficulty}, #{quizType},
+         #{handTiles, typeHandler=com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler},
+         #{optionList, typeHandler=com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler},
+         #{correctAnswer}, #{analysisText}, #{analysisTileCode}, #{status},
+         #{createBy}, #{createTime}, #{updateBy}, #{updateTime})
+    </insert>
+
+    <!-- 根据ID查询 -->
+    <select id="selectById" parameterType="long" resultMap="QuestionResult">
+        SELECT <include refid="Base_Column_List"/>
+        FROM mahjong_quiz_question WHERE id = #{id}
+    </select>
+
+    <!-- 根据ID物理删除（不走全局逻辑删除） -->
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM mahjong_quiz_question WHERE id = #{id}
+    </delete>
+
+    <!-- 获取当前最大 question_index，用于新增时自动 +1 排序 -->
+    <select id="selectMaxQuestionIndex" resultType="java.lang.Integer">
+        SELECT MAX(question_index) FROM mahjong_quiz_question
+    </select>
+
+    <!-- 选关列表：id + questionIndex + difficulty + 当前用户的答题/收藏状态
+         注意：MyBatis 默认 callSettersOnNulls=false，NULL 列不会放入 HashMap，用 -1 代替 NULL
+         answered：-1-未答，0-答错，1-答对（取该用户最新一条答题记录）
+         favorite：0-未收藏，1-已收藏 -->
+    <select id="selectAllIdIndex" resultType="java.util.HashMap">
+        SELECT q.id,
+               q.question_index AS questionIndex,
+               q.difficulty,
+               CASE WHEN a.id IS NULL THEN -1 ELSE a.is_correct END AS answered,
+               CASE WHEN f.id IS NULL THEN 0 ELSE 1 END AS favorite
+        FROM mahjong_quiz_question q
+        LEFT JOIN mahjong_quiz_attempt a
+               ON a.id = (SELECT MAX(t.id) FROM mahjong_quiz_attempt t
+                          WHERE t.user_id = #{userId} AND t.question_id = q.id)
+        LEFT JOIN mahjong_quiz_favorite f
+               ON f.user_id = #{userId} AND f.question_id = q.id
+        ORDER BY q.question_index ASC, q.id ASC
+    </select>
+
+    <!-- 根据ID更新：绑定 Mapper 显式声明的 updateById(@Param("entity"))，JSON 列显式指定 JacksonTypeHandler -->
+    <update id="updateById">
+        UPDATE mahjong_quiz_question
+        <set>
+            <if test="entity.questionIndex != null">question_index = #{entity.questionIndex},</if>
+            <if test="entity.title != null">title = #{entity.title},</if>
+            <if test="entity.handTiles != null">hand_tiles = #{entity.handTiles, typeHandler=com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler},</if>
+            <if test="entity.optionList != null">options = #{entity.optionList, typeHandler=com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler},</if>
+            <if test="entity.correctAnswer != null">correct_answer = #{entity.correctAnswer},</if>
+            <if test="entity.analysisText != null">analysis_text = #{entity.analysisText},</if>
+            <if test="entity.analysisTileCode != null">analysis_tile_code = #{entity.analysisTileCode},</if>
+            <if test="entity.difficulty != null">difficulty = #{entity.difficulty},</if>
+            <if test="entity.quizType != null">quiz_type = #{entity.quizType},</if>
+            <if test="entity.status != null">status = #{entity.status},</if>
+            <if test="entity.updateBy != null">update_by = #{entity.updateBy},</if>
+            update_time = #{entity.updateTime}
+        </set>
+        WHERE id = #{entity.id}
+    </update>
+
+    <!-- 答题进度统计：题目总数 + 该用户已答过的题目数（去重） -->
+    <select id="selectQuizProgress" resultType="java.util.HashMap">
+        SELECT (SELECT COUNT(*) FROM mahjong_quiz_question) AS questionTotal,
+               (SELECT COUNT(DISTINCT question_id) FROM mahjong_quiz_attempt
+                WHERE user_id = #{userId}) AS questionProgress
+    </select>
+
+</mapper>

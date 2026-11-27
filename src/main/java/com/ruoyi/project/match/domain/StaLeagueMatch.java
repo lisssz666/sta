@@ -46,8 +46,17 @@ public class StaLeagueMatch extends BaseEntity
     /** 联赛性质 */
     private String leagueNature;
 
-    /** 报名球队id */
+    /** 报名球队（配置上限，非实时统计） */
     private int enrollTeam;
+
+    /** 球队最大球员数量（每支球队允许报名的球员上限，0 表示不限制） */
+    private Integer maxTeamPlayers;
+
+    /** 联赛队伍数（统计：本联赛下实际球队数量，实时计算） */
+    private Integer teamCount;
+
+    /** 联赛总球员数（统计：本联赛下所有球队的球员总数，实时计算） */
+    private Integer totalPlayerCount;
 
     /** 主办单位 */
     private String host;
@@ -97,10 +106,10 @@ public class StaLeagueMatch extends BaseEntity
     private Date enrollEndtime;
 
     /** 比赛开始时间 */
-    @JsonFormat(pattern = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     private Date gameStarttime;
 
     /** 比赛结束时间 */
-    @JsonFormat(pattern = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     private Date gameEndtime;
 }

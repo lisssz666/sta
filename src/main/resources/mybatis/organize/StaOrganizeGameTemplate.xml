@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.project.game.organize.mapper.StaOrganizeGameTemplateMapper">
+    <!-- 结果映射：teams字段使用JacksonTypeHandler处理JSON -->
+    <resultMap type="com.ruoyi.project.game.organize.domain.StaOrganizeGameTemplateEntity" id="StaOrganizeGameTemplateResult">
+        <result property="id"           column="id"/>
+        <result property="remark"       column="remark"/>
+        <result property="status"       column="status"/>
+        <result property="preRemark"    column="pre_remark"/>
+        <result property="teams"        column="teams" typeHandler="com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler"/>
+        <result property="postRemark"   column="post_remark"/>
+        <result property="userId"       column="user_id"/>
+        <result property="userPhone"    column="user_phone"/>
+        <result property="userQrcode"   column="user_qrcode"/>
+        <result property="templateType" column="template_type"/>
+        <result property="createBy"     column="create_by"/>
+        <result property="createTime"   column="create_time"/>
+        <result property="updateBy"     column="update_by"/>
+        <result property="updateTime"   column="update_time"/>
+    </resultMap>
+
+    <!-- 基础字段列表 -->
+    <sql id="Base_Column_List">
+        id, remark, status, pre_remark, teams, post_remark, user_id, user_phone, user_qrcode, template_type,
+        create_by, create_time, update_by, update_time
+    </sql>
+
+    <!-- 查询约赛模板列表（按创建时间降序） -->
+    <select id="selectAllList" parameterType="com.ruoyi.project.game.organize.domain.StaOrganizeGameTemplateEntity" resultMap="StaOrganizeGameTemplateResult">
+        SELECT <include refid="Base_Column_List"/>
+        FROM sta_organize_game_template
+        <where>
+            <if test="userId != null">AND user_id = #{userId}</if>
+            <if test="userPhone != null and userPhone != ''">AND user_phone = #{userPhone}</if>
+            <if test="status != null">AND status = #{status}</if>
+            <if test="templateType != null">AND template_type = #{templateType}</if>
+        </where>
+        ORDER BY create_time DESC
+    </select>
+
+    <!-- 新增约赛模板 -->
+    <insert id="insert" parameterType="com.ruoyi.project.game.organize.domain.StaOrganizeGameTemplateEntity">
+        INSERT INTO sta_organize_game_template
+        (remark, status, pre_remark, teams, post_remark, user_id, user_phone, user_qrcode, template_type,
+         create_by, create_time, update_by, update_time)
+        VALUES
+        (#{remark}, #{status}, #{preRemark}, #{teams, typeHandler=com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler},
+         #{postRemark}, #{userId}, #{userPhone}, #{userQrcode}, #{templateType},
+         #{createBy}, #{createTime}, #{updateBy}, #{updateTime})
+    </insert>
+
+    <!-- 根据ID删除约赛模板 -->
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM sta_organize_game_template WHERE id = #{id}
+    </delete>
+
+    <!-- 根据ID查询约赛模板 -->
+    <select id="selectById" parameterType="long" resultMap="StaOrganizeGameTemplateResult">
+        SELECT <include refid="Base_Column_List"/>
+        FROM sta_organize_game_template
+        WHERE id = #{id}
+    </select>
+
+    <!-- 根据ID更新约赛模板（动态SQL，只更新非空字段） -->
+    <update id="updateById">
+        UPDATE sta_organize_game_template
+        <set>
+            <if test="entity.remark != null">remark = #{entity.remark},</if>
+            <if test="entity.status != null">status = #{entity.status},</if>
+            <if test="entity.preRemark != null">pre_remark = #{entity.preRemark},</if>
+            <if test="entity.teams != null">teams = #{entity.teams, typeHandler=com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler},</if>
+            <if test="entity.postRemark != null">post_remark = #{entity.postRemark},</if>
+            <if test="entity.userId != null">user_id = #{entity.userId},</if>
+            <if test="entity.userPhone != null">user_phone = #{entity.userPhone},</if>
+            <if test="entity.userQrcode != null">user_qrcode = #{entity.userQrcode},</if>
+            <if test="entity.templateType != null">template_type = #{entity.templateType},</if>
+            <if test="entity.updateBy != null">update_by = #{entity.updateBy},</if>
+            update_time = #{entity.updateTime}
+        </set>
+        WHERE id = #{entity.id}
+    </update>
+
+    <!-- 按用户ID批量更新二维码（上传一次同步到该用户所有模板） -->
+    <update id="updateQrcodeByUserId">
+        UPDATE sta_organize_game_template SET user_qrcode = #{userQrcode} WHERE user_id = #{userId}
+    </update>
+
+    <!-- 查询某用户最新模板的二维码（发布约赛时自动填充） -->
+    <select id="selectLatestQrcodeByUserId" resultType="string">
+        SELECT user_qrcode FROM sta_organize_game_template
+        WHERE user_id = #{userId} AND user_qrcode IS NOT NULL AND user_qrcode != ''
+        ORDER BY create_time DESC LIMIT 1
+    </select>
+
+    <!-- 查询某用户已存在的默认模板类型（1-球队，2-球馆） -->
+    <select id="selectDefaultTypesByUserId" resultType="int">
+        SELECT template_type FROM sta_organize_game_template
+        WHERE user_id = #{userId} AND template_type IN (1, 2)
+    </select>
+</mapper>

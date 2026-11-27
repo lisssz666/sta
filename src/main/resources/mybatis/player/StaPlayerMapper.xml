@@ -7,6 +7,10 @@
     <resultMap type="StaPlayer" id="StaPlayerResult">
         <result property="id"    column="id"    />
         <result property="teamId"    column="team_id"    />
+        <result property="userId"    column="user_id"    />
+        <result property="userPhone"    column="user_phone"    />
+        <!-- 统计字段：当前报名人数（该球员所属球队的报名人数，排除占位"其他"球员），由子查询实时计算 -->
+        <result property="enrollCount"    column="enroll_count"    />
         <result property="logoPath"    column="logo"    />
         <result property="name"    column="name"    />
         <result property="jerseyNumber"    column="jersey_number"    />
@@ -23,7 +27,11 @@
     </resultMap>
 
     <sql id="selectStaPlayerVo">
-        select id, team_id, logo, name, jersey_number, weight, height, position, phone_number, insurance_certificate, role, create_by, create_time, update_by, update_time
+        select id, team_id, logo, name, jersey_number, weight, height, position, phone_number, insurance_certificate, role,
+               /* 统计：当前报名人数（同球队的报名球员数，排除占位"其他"球员） */
+               (SELECT COUNT(*) FROM sta_player sp WHERE sp.team_id = sta_player.team_id AND sp.name != '其他') AS enroll_count,
+               user_id, user_phone,
+               create_by, create_time, update_by, update_time
         from sta_player
     </sql>
 
@@ -34,6 +42,8 @@
             <if test="name != null and name != ''"> and name = #{name}</if>
             <if test="jerseyNumber != null and jerseyNumber != ''"> and jersey_number = #{jerseyNumber}</if>
             <if test="role != null"> and role = #{role}</if>
+            <!-- 账号数据隔离：只查当前用户球队的球员 -->
+            <if test="userId != null"> and user_id = #{userId}</if>
         </where>
         ORDER BY FIELD(role, 2, 5, 6, 3, 4) DESC, FIELD(name, '其他') DESC, create_time DESC
     </select>
@@ -47,6 +57,8 @@
         insert into sta_player
         <trim prefix="(" suffix=")" suffixOverrides=",">
             <if test="teamId != null">team_id,</if>
+            <if test="userId != null">user_id,</if>
+            <if test="userPhone != null">user_phone,</if>
             <if test="logoPath != null">logo,</if>
             <if test="name != null">name,</if>
             <if test="jerseyNumber != null">jersey_number,</if>
@@ -63,6 +75,8 @@
         </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="teamId != null">#{teamId},</if>
+            <if test="userId != null">#{userId},</if>
+            <if test="userPhone != null">#{userPhone},</if>
             <if test="logoPath != null">#{logoPath},</if>
             <if test="name != null">#{name},</if>
             <if test="jerseyNumber != null">#{jerseyNumber},</if>
@@ -118,6 +132,7 @@
         <foreach item="teamId" collection="list" open="(" separator="," close=")">
             #{teamId}
         </foreach>
-        ORDER BY FIELD(role, 2, 5, 6, 3, 4) DESC, FIELD(name, '其他') DESC, create_time DESC
+        -- 排序规则：领队(1)、主教练(2)、教练(3)及兼职角色(4,5,6)置顶，纯球员(0)靠后，再按创建时间倒序
+        ORDER BY FIELD(role, 1, 2, 3, 4, 5, 6) DESC, create_time DESC
     </select>
 </mapper>

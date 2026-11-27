@@ -242,6 +242,8 @@ public class StaTeamGroupServiceImpl implements StaTeamGroupService {
             // 计算统计数据并排序
             rows = calculateStatsAndSort(rows, validTeamIds, scoreMap);
             
+            // 1. 按积分降序排序（积分越高排名越靠前）
+            rows.sort((a, b) -> Integer.compare(b.getIntegral(), a.getIntegral()));
             // 设置排名
             int ranking = 1;
             for (TeamRowDTO row : rows) {
@@ -300,62 +302,113 @@ public class StaTeamGroupServiceImpl implements StaTeamGroupService {
 
     /**
      * 计算统计数据并排序
-     * 
-     * @param rows 行数据列表
-     * @param teamIds 球队ID列表
-     * @param scoreMap 比分查找表
-     * @return 排序后的行数据列表
+     *
+     * 净胜分计算规则：
+     * 1. 组内相互比赛尚未全部结束：所有比赛正常计入净胜分
+     * 2. 组内相互比赛全部结束：排除与"全败球队(胜场=0)"和"全胜球队(胜场=已打场数)"的比赛
+     *
+     * 胜负、积分始终包含所有已打比赛；排序按积分降序，同积分按净胜分降序
      */
-    private List<TeamRowDTO> calculateStatsAndSort(List<TeamRowDTO> rows, 
-                                                    List<Long> teamIds, 
-                                                    Map<String, String> scoreMap) {
-        // 为每个球队计算统计数据
+    private List<TeamRowDTO> calculateStatsAndSort(List<TeamRowDTO> rows,
+                                                   List<Long> teamIds,
+                                                   Map<String, String> scoreMap) {
+        // ===== 1. 统计每支球队在组内的胜场、负场、已打场数 =====
+        Map<Long, Integer> winMap = new HashMap<>();
+        Map<Long, Integer> lossMap = new HashMap<>();
+        Map<Long, Integer> playedMap = new HashMap<>();
         for (TeamRowDTO row : rows) {
-            int wins = 0;
-            int losses = 0;
-            int totalScore = 0;
-            int totalConceded = 0;
-            
-            // 遍历该队与所有对手的比赛结果
+            int wins = 0, losses = 0, played = 0;
             for (Long opponentId : teamIds) {
                 if (opponentId.equals(row.getTeamId())) {
-                    // 自己对阵自己，跳过
                     continue;
                 }
-                // 获取与对手的比分
                 String scoreStr = getScoreBetween(row.getTeamId(), opponentId, scoreMap, row.getTeamId());
-                if (!scoreStr.equals("-")) {
-                    String[] parts = scoreStr.split(":");
-                    int myScore = Integer.parseInt(parts[0]);
-                    int opponentScore = Integer.parseInt(parts[1]);
-                    // 累加得分
-                    totalScore += myScore;
-                    // 累加失分
-                    totalConceded += opponentScore;
-                    
-                    if (myScore > opponentScore) {
-                        wins++;
-                    } else if (myScore < opponentScore) {
-                        losses++;
-                    }
+                if (scoreStr.equals("-")) {
+                    continue;
+                }
+                String[] parts = scoreStr.split(":");
+                int myScore = Integer.parseInt(parts[0]);
+                int opponentScore = Integer.parseInt(parts[1]);
+                played++;
+                if (myScore > opponentScore) {
+                    wins++;
+                } else if (myScore < opponentScore) {
+                    losses++;
                 }
             }
-            
-            // 设置统计数据
-            row.setWinloss(wins + "/" + losses);
-            // 计算净胜分
-            row.setGoal(totalScore - totalConceded);
-            // 计算积分：胜2分，负1分，弃权0分
-            int integral = wins * 2 + losses * 1;
-            row.setIntegral(integral);
+            winMap.put(row.getTeamId(), wins);
+            lossMap.put(row.getTeamId(), losses);
+            playedMap.put(row.getTeamId(), played);
         }
-        
-        // 按积分降序排序，积分相同按净胜分降序
+
+        // ===== 2. 判断组内相互比赛是否全部结束 =====
+        boolean groupCompleted = isGroupCompleted(teamIds, scoreMap);
+
+        // ===== 3. 仅在全部结束时，识别需排除的对手（全败/全胜）=====
+        Set<Long> excludedOpponentIds = new HashSet<>();
+        if (groupCompleted) {
+            for (Long teamId : teamIds) {
+                int played = playedMap.getOrDefault(teamId, 0);
+                int wins = winMap.getOrDefault(teamId, 0);
+                // 已打比赛且全败 或 已打比赛且全胜：排除
+                if (played > 0 && (wins == 0 || wins == played)) {
+                    excludedOpponentIds.add(teamId);
+                }
+            }
+        }
+
+        // ===== 4. 计算净胜分（按规则决定是否排除对手）、胜负、积分 =====
+        for (TeamRowDTO row : rows) {
+            int wins = winMap.getOrDefault(row.getTeamId(), 0);
+            int losses = lossMap.getOrDefault(row.getTeamId(), 0);
+            int totalScore = 0;
+            int totalConceded = 0;
+
+            for (Long opponentId : teamIds) {
+                if (opponentId.equals(row.getTeamId())) {
+                    continue;
+                }
+                String scoreStr = getScoreBetween(row.getTeamId(), opponentId, scoreMap, row.getTeamId());
+                if (scoreStr.equals("-")) {
+                    continue;
+                }
+                String[] parts = scoreStr.split(":");
+                int myScore = Integer.parseInt(parts[0]);
+                int opponentScore = Integer.parseInt(parts[1]);
+
+                // 净胜分：仅在组内全部结束时排除全败/全胜对手；否则全部计入
+                if (!excludedOpponentIds.contains(opponentId)) {
+                    totalScore += myScore;
+                    totalConceded += opponentScore;
+                }
+            }
+
+            row.setWinloss(wins + "/" + losses);
+            row.setGoal(totalScore - totalConceded);
+            // 积分：胜2分，负1分，弃权0分
+            row.setIntegral(wins * 2 + losses * 1);
+        }
+
+        // ===== 5. 排序：积分降序，同积分按净胜分降序 =====
         rows.sort(Comparator
                 .comparing(TeamRowDTO::getIntegral, Comparator.nullsLast(Integer::compareTo)).reversed()
                 .thenComparing(TeamRowDTO::getGoal, Comparator.nullsLast(Integer::compareTo)).reversed());
-        
         return rows;
+    }
+
+    /**
+     * 判断组内相互比赛是否全部结束
+     * 组内任意两支球队之间都已有比分记录，则视为全部结束
+     */
+    private boolean isGroupCompleted(List<Long> teamIds, Map<String, String> scoreMap) {
+        for (int i = 0; i < teamIds.size(); i++) {
+            for (int j = i + 1; j < teamIds.size(); j++) {
+                if (!scoreMap.containsKey(buildKey(teamIds.get(i), teamIds.get(j)))) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     // ==================== 以下为接口的辅助方法，保留兼容 ====================

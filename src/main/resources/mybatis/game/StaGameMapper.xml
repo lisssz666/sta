@@ -228,4 +228,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{id}
         </foreach>
     </delete>
+
+    <!-- 根据球队ID更新比赛中的球队名称，同步更新主队名和客队名 -->
+    <update id="updateTeamNameInGame">
+        UPDATE sta_game
+        SET home_name = CASE WHEN homeid = #{teamId} THEN #{teamName} ELSE home_name END,
+            away_name = CASE WHEN awayid = #{teamId} THEN #{teamName} ELSE away_name END
+        WHERE homeid = #{teamId} OR awayid = #{teamId}
+    </update>
 </mapper>
