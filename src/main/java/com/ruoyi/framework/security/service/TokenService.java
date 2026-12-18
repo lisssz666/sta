@@ -48,13 +48,14 @@ public class TokenService {
     @Value("${token.secret}")
     private String secret;
 
-    // 令牌有效期（默认30分钟）
+    // 令牌有效期（分钟，对应 token.expireTime）
     @Value("${token.expireTime}")
     private int expireTime;
 
     protected static final long MILLIS_SECOND = 1000;
     protected static final long MILLIS_MINUTE = 60 * MILLIS_SECOND;
-    private static final long MILLIS_MINUTE_TEN = 20 * 60 * 1000L;
+    /** 续期阈值：剩余有效期不足1天时自动续期 */
+    private static final long MILLIS_REFRESH_THRESHOLD = 24 * 60 * MILLIS_MINUTE;
 
     @Autowired
     private RedisCache redisCache;
@@ -153,12 +154,12 @@ public class TokenService {
     }
 
     /**
-     * 验证令牌有效期，相差不足20分钟，自动刷新缓存
+     * 验证令牌有效期，剩余不足1天时自动刷新缓存（活跃用户持续续期）
      */
     public void verifyToken(LoginUser loginUser) {
         long expireAt = loginUser.getExpireTime();
         long currentTime = System.currentTimeMillis();
-        if (expireAt - currentTime <= MILLIS_MINUTE_TEN) {
+        if (expireAt - currentTime <= MILLIS_REFRESH_THRESHOLD) {
             refreshToken(loginUser);
         }
     }

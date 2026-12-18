@@ -94,7 +94,7 @@ public class SysUser extends BaseEntity
     private Long roleId;
 
     /** 会员（0-非会员，1-会员） */
-    private String memberVip = "0";
+    private Integer memberVip = 0;
 
     /** 会员创建时间 */
     private Date vipCreateTime;
@@ -108,6 +108,9 @@ public class SysUser extends BaseEntity
 
     /** 微信OpenID */
     private String openid;
+
+    /** 账号密码登录用的初始密码（明文，仅供展示返回） */
+    private String loginPassword;
 
 
 
@@ -319,12 +322,20 @@ public class SysUser extends BaseEntity
         this.roleId = roleId;
     }
 
-    public String getMemberVip() {
+    public Integer getMemberVip() {
         return memberVip;
     }
 
-    public void setMemberVip(String memberVip) {
+    public void setMemberVip(Integer memberVip) {
         this.memberVip = memberVip;
+    }
+
+    public String getLoginPassword() {
+        return loginPassword;
+    }
+
+    public void setLoginPassword(String loginPassword) {
+        this.loginPassword = loginPassword;
     }
 
     public Date getVipCreateTime() {

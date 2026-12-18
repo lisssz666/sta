@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ruoyi.mall.order.domain.MallOrder;
 import com.ruoyi.mall.order.service.impl.MallOrderServiceImpl;
 import com.ruoyi.mall.pay.service.utils.WXPayUtility;
+import com.ruoyi.project.mahjong.vip.service.IMahjongVipService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -33,8 +34,9 @@ public class  WxPayNotifyService {
     @Value("${wechat.cert.apiclient_key}")
     private String apiclient_key;
 
-//    private static final String PRIVATE_KEY_PATH = "classpath:cert/apiclient_key.pem";
     private final MallOrderServiceImpl mallOrderServiceImpl;
+    /** 麻将会员服务 */
+    private final IMahjongVipService mahjongVipService;
 
     public String handle(String body, Map<String, String> headers) {
         try {
@@ -43,14 +45,6 @@ public class  WxPayNotifyService {
                 log.warn("验签失败");
                 return "fail";
             }
-            /*// 2. 解密
-            Map<String, Object> map = mapper.readValue(body, Map.class);
-            String resourceStr = (String) ((Map<String, Object>) map.get("resource")).get("ciphertext");
-            log.warn("解密resourceStr"+resourceStr);
-            byte[] plain = WXPayUtility.decrypt(resourceStr, WXPayUtility.loadPrivateKeyFromPath(apiclient_key));
-            String plainJson = new String(plain, StandardCharsets.UTF_8);
-            log.info("解密后：{}", plainJson);*/
-
             // 2. 解密
             Map<String, Object> map = mapper.readValue(body, Map.class);
             Map<String, Object> resource = (Map<String, Object>) map.get("resource");
@@ -78,11 +72,23 @@ public class  WxPayNotifyService {
         log.warn("timestamp：{}", timestamp);
         String signStr = timestamp + "\n" + nonce + "\n" + body + "\n";
         log.warn("signStr：{}", signStr);
-        log.warn("pub_wechatpay：{}", pub_wechatpay);
-        PublicKey key = serial.startsWith("PUB_KEY_ID_") ?
-                WXPayUtility.loadPublicKeyFromPath(pub_key) :
-                WXPayUtility.loadPublicWechatpayPath(pub_wechatpay);
-        return WXPayUtility.verify(signature, signStr, key);
+        // 公钥模式（PUB_KEY_ID_ 开头）用 pub_key.pem，平台证书模式用 wechatpay.pem
+        boolean pubKeyMode = serial != null && serial.startsWith("PUB_KEY_ID_");
+        String certPath = pubKeyMode ? pub_key : pub_wechatpay;
+        log.warn("验签模式：{}, 证书路径：{}", pubKeyMode ? "公钥模式" : "平台证书模式", certPath);
+
+        try {
+            PublicKey key = pubKeyMode ?
+                    WXPayUtility.loadPublicKeyFromPath(certPath) :
+                    WXPayUtility.loadPublicWechatpayPath(certPath);
+            return WXPayUtility.verify(signature, signStr, key);
+        } catch (Exception e) {
+            // 诊断：确认文件是否存在、当前进程能否读取、工作目录，便于排查容器未挂载/软链断链
+            java.io.File f = new java.io.File(certPath);
+            log.error("证书加载失败：path={}, exists={}, canRead={}, user.dir={}",
+                    certPath, f.exists(), f.canRead(), System.getProperty("user.dir"), e);
+            throw e;
+        }
     }
 
     private String processBusiness(String plainJson) throws Exception {
@@ -91,12 +97,25 @@ public class  WxPayNotifyService {
         String tradeState = (String) map.get("trade_state");
         String transactionId = (String) map.get("transaction_id");
         log.warn("回调map：{}", map);
+
         if (!"SUCCESS".equals(tradeState)) {
             log.warn("非成功回调：{}", tradeState);
-            return "fail";
+            return "success";
         }
 
-        // 幂等：已处理过直接返回
+        // MJ 前缀：麻将会员订单
+        if (outTradeNo != null && outTradeNo.startsWith("MJ")) {
+            log.info("麻将会员回调：orderNo={}, transactionId={}", outTradeNo, transactionId);
+            try {
+                mahjongVipService.handlePayNotify(outTradeNo, transactionId);
+                return "success";
+            } catch (Exception e) {
+                log.error("麻将会员回调处理失败", e);
+                throw e;  // 抛异常让微信重试
+            }
+        }
+
+        // 原有：商城订单
         MallOrder order = mallOrderServiceImpl.lambdaQuery()
                 .eq(MallOrder::getOrderNo, outTradeNo)
                 .eq(MallOrder::getDeleted, 0)
@@ -104,23 +123,11 @@ public class  WxPayNotifyService {
         if (order == null) return "fail";
         if ("1".equals(order.getStatus())) return "success";
 
-        // 更新订单
         order.setStatus(1);
         order.setTransactionId(transactionId);
         order.setPayTime(LocalDateTime.now());
-        log.warn("更新订单order：{}", order);
+        log.warn("更新商城订单order：{}", order);
         mallOrderServiceImpl.updateById(order);
-
-        // 记录流水
-        /*paymentLogService.save(PaymentLog.builder()
-                .orderNo(outTradeNo)
-                .transactionId(transactionId)
-                .amount(order.getTotalAmount())
-                .payTime(order.getPayTime())
-                .build());
-
-        // 后续业务（发货、库存、积分等）
-        orderService.handleAfterPay(order);*/
 
         return "success";
     }

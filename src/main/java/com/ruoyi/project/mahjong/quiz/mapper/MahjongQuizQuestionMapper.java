@@ -16,8 +16,8 @@ public interface MahjongQuizQuestionMapper extends BaseMapper<MahjongQuizQuestio
     /** 查询题目列表（支持按 status 筛选，按 questionIndex 升序） */
     List<MahjongQuizQuestion> selectList(MahjongQuizQuestion entity);
 
-    /** 获取当前最大的 question_index（新增题目时自动 +1 排序） */
-    Integer selectMaxQuestionIndex();
+    /** 获取指定题目类型的最大 question_index（新增题目时自动 +1 排序） */
+    Integer selectMaxQuestionIndex(@Param("quizType") Integer quizType);
 
     /** 判断手牌是否已存在（handTiles 为原牌序 JSON 数组串，如 ["1m","3m"]） */
     int countByHandTiles(String handTilesJson);
@@ -28,11 +28,14 @@ public interface MahjongQuizQuestionMapper extends BaseMapper<MahjongQuizQuestio
      */
     int updateById(@Param("entity") MahjongQuizQuestion entity);
 
-    /** 轻量查询：返回所有题目的 id + questionIndex，并联查当前用户的答题/收藏状态，按 questionIndex 升序 */
-    List<Map<String, Object>> selectAllIdIndex(@Param("userId") Long userId);
+    /** 按题号批量更新（红中拆搭同一套题：题号相差 210 整数倍） */
+    int updateByQuestionIndexes(@Param("entity") MahjongQuizQuestion entity, @Param("indexes") List<Integer> indexes);
+
+    /** 轻量查询：返回题目的 id + questionIndex，并联查当前用户的答题/收藏状态，按 questionIndex 升序；quizType 为空查全部 */
+    List<Map<String, Object>> selectAllIdIndex(@Param("userId") Long userId, @Param("quizType") Integer quizType);
 
     /**
-     * 统计答题进度：questionTotal-题目总数，questionProgress-该用户已答题目数
+     * 统计答题进度：按题目类型返回 {quizType, questionTotal-题目总数, questionProgress-该用户已答题目数}
      */
-    Map<String, Object> selectQuizProgress(@Param("userId") Long userId);
+    List<Map<String, Object>> selectQuizProgress(@Param("userId") Long userId);
 }

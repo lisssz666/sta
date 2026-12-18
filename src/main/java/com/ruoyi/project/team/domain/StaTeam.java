@@ -18,10 +18,10 @@ import org.springframework.web.multipart.MultipartFile;
 public class StaTeam extends BaseEntity {
     private static final long serialVersionUID = 1L;
 
-    /** id */
+    /** id 主键ID */
     private Long id;
 
-    /** idStr */
+    /** idStr 字符串ID，用于前端展示 */
     private String idStr;
 
     /** 球队名 */

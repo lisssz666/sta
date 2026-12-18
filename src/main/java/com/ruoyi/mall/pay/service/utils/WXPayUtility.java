@@ -23,7 +23,10 @@ import javax.crypto.NoSuchPaddingException;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
@@ -98,6 +101,32 @@ public class WXPayUtility {
     }
 
     /**
+     * 读取 PEM 内容：支持 classpath: 前缀（证书随 jar 打包）和服务器绝对路径
+     *
+     * @param path 文件路径，如 /opt/cert/wechatpay.pem 或 classpath:cert/wechatpay.pem
+     * @return 文件内容
+     */
+    private static String readPem(String path) throws IOException {
+        if (path.startsWith("classpath:")) {
+            String location = path.substring("classpath:".length());
+            try (InputStream in = WXPayUtility.class.getClassLoader().getResourceAsStream(location)) {
+                if (in == null) {
+                    throw new FileNotFoundException("classpath 资源不存在：" + location);
+                }
+                // Java 8 兼容写法（不能用 in.readAllBytes()）
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                int len;
+                while ((len = in.read(buf)) != -1) {
+                    out.write(buf, 0, len);
+                }
+                return new String(out.toByteArray(), StandardCharsets.UTF_8);
+            }
+        }
+        return new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
+    }
+
+    /**
      * 从公私钥文件路径中读取文件内容
      *
      * @param keyPath 文件路径
@@ -105,7 +134,7 @@ public class WXPayUtility {
      */
     private static String readKeyStringFromPath(String keyPath) {
         try {
-            return new String(Files.readAllBytes(Paths.get(keyPath)), StandardCharsets.UTF_8);
+            return readPem(keyPath);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -198,7 +227,7 @@ public class WXPayUtility {
     }
 
     public static PublicKey loadPublicWechatpayPath(String keyPath) throws Exception {
-        String pem = new String(Files.readAllBytes(Paths.get(keyPath)), StandardCharsets.UTF_8);
+        String pem = readPem(keyPath);
         System.out.println("Wechatpay=pem===="+pem);
         // 去掉头尾空白
         String base64 = pem

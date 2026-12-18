@@ -1,5 +1,6 @@
 package com.ruoyi.project.mahjong.quiz.service.impl;
 
+import com.github.pagehelper.Page;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.project.mahjong.quiz.domain.MahjongQuizAttempt;
 import com.ruoyi.project.mahjong.quiz.domain.MahjongQuizFavorite;
@@ -45,13 +46,22 @@ public class MahjongQuizQuestionServiceImpl implements IMahjongQuizQuestionServi
         Map<String, String> codeImageMap = buildCodeImageMap(questions);
         // 批量查当前用户已收藏的题目ID集合，避免逐条查询
         Set<Long> favoriteIds = selectFavoriteIdSet(questions);
-        return questions.stream()
+        List<QuizQuestionVO> list = questions.stream()
                 .map(q -> {
                     QuizQuestionVO vo = toVO(q, codeImageMap);
                     vo.setIsFavorite(favoriteIds.contains(q.getId()) ? 1 : 0);
                     return vo;
                 })
                 .collect(Collectors.toList());
+        // 分页时保留 Page 类型，Controller 才能取到总记录数
+        if (questions instanceof Page) {
+            Page<?> src = (Page<?>) questions;
+            Page<QuizQuestionVO> result = new Page<>(src.getPageNum(), src.getPageSize());
+            result.setTotal(src.getTotal());
+            result.addAll(list);
+            return result;
+        }
+        return list;
     }
 
     @Override
@@ -78,9 +88,9 @@ public class MahjongQuizQuestionServiceImpl implements IMahjongQuizQuestionServi
         if (entity.getDifficulty() == null) {
             entity.setDifficulty(1);
         }
-        // 题目类型默认红中拆搭（1）
+        // 题目类型必填：1-红中拆搭，2-全国通用
         if (entity.getQuizType() == null) {
-            entity.setQuizType(1);
+            throw new RuntimeException("题目类型不能为空");
         }
         // 唯一性校验：同一副手牌（保持原有牌序）只能出现一次
         if (entity.getHandTiles() != null && !entity.getHandTiles().isEmpty()) {
@@ -88,27 +98,40 @@ public class MahjongQuizQuestionServiceImpl implements IMahjongQuizQuestionServi
                 throw new RuntimeException("该手牌组合已存在，请勿重复添加");
             }
         }
-        // 自动排序：前端没传 questionIndex 时，取当前最大值 +1
-        // （数据库 MAX 为 null 时说明表空，默认从 1 开始）
+        // 自动排序：前端没传 questionIndex 时，按题目类型取当前最大值 +1（两种类型各自从 1 开始）
         if (entity.getQuestionIndex() == null) {
-            Integer max = questionMapper.selectMaxQuestionIndex();
+            Integer max = questionMapper.selectMaxQuestionIndex(entity.getQuizType());
             entity.setQuestionIndex((max == null ? 0 : max) + 1);
         }
         return questionMapper.insert(entity) > 0;
     }
 
+    /** 红中拆搭题目链步长：题号相差 210 整数倍的题目为同一套题，需一起修改 */
+    private static final int QUIZ_CHAIN_STEP = 210;
+
     @Override
     public boolean updateById(MahjongQuizQuestion entity) {
-        // 更新前校验：handTiles 与数据库原记录相同则拒绝（提示前端无变化）
-        if (entity.getId() != null && entity.getHandTiles() != null && !entity.getHandTiles().isEmpty()) {
-            MahjongQuizQuestion old = questionMapper.selectById(entity.getId());
-            if (old != null && old.getHandTiles() != null
-                    && toTilesJson(old.getHandTiles()).equals(toTilesJson(entity.getHandTiles()))) {
-                throw new RuntimeException("手牌内容未变化，无需更新");
-            }
+        MahjongQuizQuestion old = entity.getId() == null ? null : questionMapper.selectById(entity.getId());
+        if (old == null) {
+            throw new RuntimeException("题目不存在");
         }
         entity.setUpdateTime(new Date());
-        return questionMapper.updateById(entity) > 0;
+        // 全国通用（quizType=2）等：只修改当前题目
+        if (!Integer.valueOf(1).equals(old.getQuizType())) {
+            return questionMapper.updateById(entity) > 0;
+        }
+        // 红中拆搭（quizType=1）：按当前题号收集相差 210 整数倍的题号，一起修改（各自题号保持不变）
+        List<Integer> indexes = new ArrayList<>();
+        Integer max = questionMapper.selectMaxQuestionIndex(1);
+        for (int index = old.getQuestionIndex(); index <= max; index += QUIZ_CHAIN_STEP) {
+            indexes.add(index);
+        }
+        Long id = entity.getId();
+        entity.setId(null);             // 不把主键写进 SET
+        entity.setQuestionIndex(null);  // 各题保留自己的题号
+        int rows = questionMapper.updateByQuestionIndexes(entity, indexes);
+        entity.setId(id);               // 恢复主键，供 Controller 回查返回
+        return rows > 0;
     }
 
     @Override
@@ -116,10 +139,13 @@ public class MahjongQuizQuestionServiceImpl implements IMahjongQuizQuestionServi
         return questionMapper.deleteById(id) > 0;
     }
 
+    /*
+     * 查询所有题目ID和索引，用于前端选关列表展示
+    */
     @Override
-    public List<Map<String, Object>> selectAllIdIndex() {
+    public List<Map<String, Object>> selectAllIdIndex(Integer quizType) {
         // 登录可选：有 token 就联查答题/收藏状态，没 token 传 null，SQL 自然查不到任何答题记录
-        return questionMapper.selectAllIdIndex(tryGetUserId());
+        return questionMapper.selectAllIdIndex(tryGetUserId(), quizType);
     }
 
     @Override

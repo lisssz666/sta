@@ -24,8 +24,8 @@ public interface IMahjongQuizQuestionService {
     /** 根据ID删除题目 */
     boolean removeById(Long id);
 
-    /** 轻量查询：返回所有题目的 id + questionIndex + 当前用户的答题/收藏状态，按 questionIndex 升序 */
-    List<Map<String, Object>> selectAllIdIndex();
+    /** 轻量查询：返回题目的 id + questionIndex + 当前用户的答题/收藏状态，按 questionIndex 升序；quizType 为空查全部 */
+    List<Map<String, Object>> selectAllIdIndex(Integer quizType);
 
     /**
      * 答题：判题并落库答题记录（userId 从 token 获取）

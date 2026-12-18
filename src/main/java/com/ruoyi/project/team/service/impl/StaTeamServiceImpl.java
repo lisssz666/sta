@@ -18,6 +18,8 @@ import com.ruoyi.project.team.domain.vo.TeamBriefVO;
 import com.ruoyi.project.team.domain.vo.TeamGroupResultVO;
 import com.ruoyi.project.team.domain.vo.TeamGroupVO;
 import com.ruoyi.project.team.service.IStaTeamService;
+import com.ruoyi.project.match.domain.StaLeagueMatch;
+import com.ruoyi.project.match.mapper.StaLeagueMatchMapper;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
@@ -43,6 +45,9 @@ public class StaTeamServiceImpl implements IStaTeamService
 
     @Autowired
     private StaPlayerMapper staPlayerMapper;
+
+    @Autowired
+    private StaLeagueMatchMapper staLeagueMatchMapper;
 
     @Autowired
     private StaGameMapper staGameMapper;
@@ -252,6 +257,8 @@ public class StaTeamServiceImpl implements IStaTeamService
         // 构建分组VO列表
         List<TeamGroupVO> groupVOs = new ArrayList<>();
         int totalTeams = 0;
+        // 限制人数：取联赛信息的 maxTeamPlayers，放到每支球队上
+        Integer capacity = selectLeagueCapacity(leagueId);
 
         for (Map.Entry<Integer, List<StaTeam>> entry : groupedTeams.entrySet()) {
             TeamGroupVO groupVO = new TeamGroupVO();
@@ -261,7 +268,7 @@ public class StaTeamServiceImpl implements IStaTeamService
 
             // 转换球队列表为简要信息VO
             List<TeamBriefVO> briefTeams = entry.getValue().stream()
-                    .map(this::convertToBriefVO)
+                    .map(t -> convertToBriefVO(t, capacity))
                     .collect(Collectors.toList());
 
             groupVO.setTeams(briefTeams);
@@ -309,7 +316,7 @@ public class StaTeamServiceImpl implements IStaTeamService
      * 将StaTeam转换为简要信息VO
      * 拼接Logo完整URL，设置idStr兼容前端
      */
-    private TeamBriefVO convertToBriefVO(StaTeam team) {
+    private TeamBriefVO convertToBriefVO(StaTeam team, Integer capacity) {
         TeamBriefVO vo = new TeamBriefVO();
         vo.setId(team.getId());
         vo.setTeamTitle(team.getTeamTitle());
@@ -323,6 +330,19 @@ public class StaTeamServiceImpl implements IStaTeamService
         vo.setMemberCount(team.getMemberCount());
         vo.setGameOrderCount(team.getGameOrderCount());
         vo.setCity(team.getCity());
+        vo.setVerifyCode(team.getVerifyCode());
+        vo.setCapacity(capacity);
         return vo;
+    }
+
+    /**
+     * 查询联赛信息中的人数限制（未传联赛或联赛不存在时返回 null）
+     */
+    private Integer selectLeagueCapacity(Long leagueId) {
+        if (leagueId == null) {
+            return null;
+        }
+        StaLeagueMatch league = staLeagueMatchMapper.selectStaLeagueMatchById(leagueId);
+        return league == null ? null : league.getMaxTeamPlayers();
     }
 }

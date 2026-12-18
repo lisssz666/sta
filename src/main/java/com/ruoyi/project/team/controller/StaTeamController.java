@@ -47,6 +47,8 @@ public class StaTeamController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(StaTeam staTeam, HttpServletRequest request)
     {
+        String token = request.getHeader("Authorization");
+        logger.info("list 是否获取到token: {}, token={}", token != null && !token.isEmpty(), token);
         // 账号校验 + 数据隔离：强制按当前用户过滤
         SysUser user = currentUserHolder.requireLogin(request);
         staTeam.setUserId(user.getUserId());
@@ -72,6 +74,8 @@ public class StaTeamController extends BaseController
     @PostMapping("/add")
     public AjaxResult add(StaTeam staTeam, HttpServletRequest request) throws IOException
     {
+        String token = request.getHeader("Authorization");
+        logger.info("add 是否获取到token: {}, token={}", token != null && !token.isEmpty(), token);
         // 账号校验：未登录不能创建球队
         SysUser user = currentUserHolder.requireLogin(request);
         // 强制绑定创建人（覆盖前端传值，保证数据归属正确）

@@ -34,4 +34,10 @@ public class TeamBriefVO {
 
     /** 所属城市 */
     private String city;
+
+    /** 校验码 */
+    private String verifyCode;
+
+    /** 限制人数（取联赛信息 maxTeamPlayers） */
+    private Integer capacity;
 }

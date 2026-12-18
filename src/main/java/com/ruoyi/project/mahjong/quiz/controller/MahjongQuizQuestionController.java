@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.framework.web.controller.BaseController;
 import com.ruoyi.framework.web.domain.AjaxResult;
+import com.ruoyi.framework.web.page.TableDataInfo;
 import com.ruoyi.project.game.organize.util.RequestParamParser;
 import com.ruoyi.project.mahjong.quiz.domain.MahjongQuizQuestion;
 import com.ruoyi.project.mahjong.quiz.domain.vo.QuizQuestionVO;
@@ -57,11 +58,11 @@ public class MahjongQuizQuestionController extends BaseController {
 
     // ==================== 只读接口 ====================
 
-    /** 查询题目列表（已补齐瓦片 imageUrl） */
+    /** 查询题目列表：支持 pageNum/pageSize 分页、quizType 题目类型切换（已补齐瓦片 imageUrl） */
     @GetMapping("/list")
-    public AjaxResult list(MahjongQuizQuestion query) {
-        List<QuizQuestionVO> list = service.listWithTileImage(query);
-        return AjaxResult.success(list);
+    public TableDataInfo list(MahjongQuizQuestion query) {
+        startPage();
+        return getDataTable(service.listWithTileImage(query));
     }
 
     /** 根据ID查询题目详情 */
@@ -73,10 +74,11 @@ public class MahjongQuizQuestionController extends BaseController {
         return AjaxResult.success(vo);
     }
 
-    /** 轻量查询：仅返回 id + questionIndex 列表，按题号升序（下拉选择等场景） */
+    /** 选关列表：支持 pageNum/pageSize 分页、quizType 题目类型切换，按题号升序 */
     @GetMapping("/allIdIndex")
-    public AjaxResult allIdIndex() {
-        return AjaxResult.success(service.selectAllIdIndex());
+    public TableDataInfo allIdIndex(Integer quizType) {
+        startPage();
+        return getDataTable(service.selectAllIdIndex(quizType));
     }
 
     // ==================== 写接口 ====================
@@ -101,7 +103,11 @@ public class MahjongQuizQuestionController extends BaseController {
             log.info("新增题目: questionIndex={}, title={}, handTiles.size={}, optionList.size={}",
                     entity.getQuestionIndex(), entity.getTitle(),
                     safeSize(entity.getHandTiles()), safeSize(entity.getOptionList()));
-            return toAjax(service.save(entity));
+            if (!service.save(entity)) {
+                return AjaxResult.error();
+            }
+            // 返回新增后的完整题目（含瓦片 imageUrl）
+            return AjaxResult.success(service.getByIdWithTileImage(entity.getId()));
         } catch (RuntimeException e) {
             // 业务校验异常（如手牌重复）直接返回提示，不打印堆栈
             log.warn("新增题目失败: {}", e.getMessage());
@@ -126,7 +132,11 @@ public class MahjongQuizQuestionController extends BaseController {
             if (data.isEmpty() || !data.containsKey("id")) return AjaxResult.error("ID不能为空");
             MahjongQuizQuestion entity = toEntity(data, request);
             log.info("更新题目: id={}, handTiles={}", entity.getId(), entity.getHandTiles());
-            return toAjax(service.updateById(entity));
+            if (!service.updateById(entity)) {
+                return AjaxResult.error();
+            }
+            // 返回修改后的完整题目（含瓦片 imageUrl）
+            return AjaxResult.success(service.getByIdWithTileImage(entity.getId()));
         } catch (Exception e) {
             log.error("更新题目失败", e);
             return AjaxResult.error("操作失败: " + e.getMessage());

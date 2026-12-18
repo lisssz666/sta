@@ -46,8 +46,8 @@ public class StaPlayerController extends BaseController
     public TableDataInfo list(StaPlayer staPlayer, HttpServletRequest request)
     {
         // 账号校验 + 数据隔离：强制按当前用户过滤
-        SysUser user = currentUserHolder.requireLogin(request);
-        staPlayer.setUserId(user.getUserId());
+        // SysUser user = currentUserHolder.requireLogin(request);
+        // staPlayer.setUserId(user.getUserId());
         startPage();
         List<StaPlayer> list = staPlayerService.selectStaPlayerList(staPlayer);
         return getDataTable(list);
@@ -72,10 +72,10 @@ public class StaPlayerController extends BaseController
     @PostMapping("/add")
     public AjaxResult add(StaPlayer staPlayer, HttpServletRequest request) throws IOException {
         // 账号校验：未登录不能添加球员
-        SysUser user = currentUserHolder.requireLogin(request);
-        // 强制绑定创建人（覆盖前端传值，保证数据归属正确）
-        staPlayer.setUserId(user.getUserId());
-        staPlayer.setUserPhone(user.getPhonenumber() != null ? user.getPhonenumber() : "");
+        // SysUser user = currentUserHolder.requireLogin(request);
+        // // 强制绑定创建人（覆盖前端传值，保证数据归属正确）
+        // staPlayer.setUserId(user.getUserId());
+        // staPlayer.setUserPhone(user.getPhonenumber() != null ? user.getPhonenumber() : "");
         return AjaxResult.success("操作成功",staPlayerService.insertStaPlayer(staPlayer));
     }
 
@@ -87,7 +87,7 @@ public class StaPlayerController extends BaseController
     public AjaxResult edit(StaPlayer staPlayer, HttpServletRequest request)
     {
         // 账号校验 + 归属校验
-        checkOwnership(request, staPlayer.getId());
+        // checkOwnership(request, staPlayer.getId());
         return toAjax(staPlayerService.updateStaPlayer(staPlayer));
     }
 
@@ -99,9 +99,9 @@ public class StaPlayerController extends BaseController
     public AjaxResult remove(@RequestParam(value = "ids") Long[] ids, HttpServletRequest request)
     {
         // 账号校验 + 逐个归属校验
-        for (Long id : ids) {
-            checkOwnership(request, id);
-        }
+        // for (Long id : ids) {
+        //     checkOwnership(request, id);
+        // }
         return toAjax(staPlayerService.deleteStaPlayerByIds(ids));
     }
 

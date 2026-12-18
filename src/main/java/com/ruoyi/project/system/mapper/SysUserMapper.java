@@ -50,10 +50,11 @@ public interface SysUserMapper
 
     /**
      * 通过用户ID查询用户
-     * 
+     *
      * @param userId 用户ID
      * @return 用户对象信息
      */
+    @Select("select * from sys_user where user_id = #{userId}")
     public SysUser selectUserById(Long userId);
 
     /**
@@ -62,7 +63,7 @@ public interface SysUserMapper
      * @param user 用户信息
      * @return 结果
      */
-    @Insert("INSERT INTO sys_user (dept_id, user_name, nick_name, email, phonenumber, sex, avatar, password, status, del_flag, login_ip, login_date, create_by, create_time, update_by, update_time, remark, openid) VALUES (#{deptId}, #{userName}, #{nickName}, #{email}, #{phonenumber}, #{sex}, #{avatar}, #{password}, #{status}, #{delFlag}, #{loginIp}, #{loginDate}, #{createBy}, #{createTime}, #{updateBy}, #{updateTime}, #{remark}, #{openid})")
+    @Insert("INSERT INTO sys_user (dept_id, user_name, nick_name, email, phonenumber, sex, avatar, password, login_password, status, del_flag, login_ip, login_date, create_by, create_time, update_by, update_time, remark, openid) VALUES (#{deptId}, #{userName}, #{nickName}, #{email}, #{phonenumber}, #{sex}, #{avatar}, #{password}, #{loginPassword}, #{status}, #{delFlag}, #{loginIp}, #{loginDate}, #{createBy}, #{createTime}, #{updateBy}, #{updateTime}, #{remark}, #{openid})")
     public int insertUser(SysUser user);
 
     /**
@@ -71,7 +72,7 @@ public interface SysUserMapper
      * @param user 用户信息
      * @return 结果
      */
-    @Update("UPDATE sys_user SET dept_id = #{deptId}, user_name = #{userName}, nick_name = #{nickName}, email = #{email}, phonenumber = #{phonenumber}, sex = #{sex}, avatar = #{avatar}, password = #{password}, status = #{status}, del_flag = #{delFlag}, login_ip = #{loginIp}, login_date = #{loginDate}, update_by = #{updateBy}, update_time = #{updateTime}, remark = #{remark}, openid = #{openid} WHERE user_id = #{userId}")
+    @Update("UPDATE sys_user SET dept_id = #{deptId}, user_name = #{userName}, nick_name = #{nickName}, email = #{email}, phonenumber = #{phonenumber}, sex = #{sex}, avatar = #{avatar}, password = #{password}, login_password = #{loginPassword}, status = #{status}, del_flag = #{delFlag}, login_ip = #{loginIp}, login_date = #{loginDate}, update_by = #{updateBy}, update_time = #{updateTime}, remark = #{remark}, openid = #{openid} WHERE user_id = #{userId}")
     public int updateUser(SysUser user);
 
     /**
@@ -156,7 +157,20 @@ public interface SysUserMapper
     public SysUser checkOpenidUnique(String openid);
 
     /**
+     * 查询用户会员信息（麻将支付开通/续期使用）
+     */
+    @Select("SELECT user_id AS userId, member_vip AS memberVip, vip_create_time AS vipCreateTime, vip_expire_time AS vipExpireTime FROM sys_user WHERE user_id = #{userId}")
+    public SysUser selectVipInfoById(Long userId);
+
+    /**
+     * 更新用户会员信息，避免通用 updateUser 遗漏会员字段
+     */
+    @Update("UPDATE sys_user SET member_vip = #{memberVip}, vip_create_time = #{vipCreateTime}, vip_expire_time = #{vipExpireTime}, update_by = #{updateBy}, update_time = #{updateTime} WHERE user_id = #{userId}")
+    public int updateVipInfo(SysUser user);
+
+    /**
      * 根据用户账号设置会员
      */
+    @Update("UPDATE sys_user SET member_vip = 1 WHERE user_name = #{userName}")
     public int setMembership(String userName);
 }
